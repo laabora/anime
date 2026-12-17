@@ -1244,7 +1244,8 @@
           box.innerHTML = `<div class="src-card" style="margin-bottom:12px">${I.shield}<div>عناوين ${list.length} حلقة من بيانات AniList${sites.length ? ' (المنصات: ' + esc(sites.join(' · ')) + ')' : ''}. دي <b>بيانات وصفية</b> — مش تأكيد إن الحلقة تتفرج جوه التطبيق.</div></div>
             <div class="eps lib-eps">${list.map(function (o) { return `<div class="ep lib-ep">
               <div class="ep-main"><div class="ep-t">${esc(o.e.t.replace(/^Episode\s*\d+\s*[-–]?\s*/i, ''))}</div>
-              <div class="ep-d">الحلقة ${o.n}${o.e.s ? ' · ' + esc(o.e.s) : ''} · مش متاحة للتشغيل هنا</div></div>
+              <div class="ep-d">الحلقة ${o.n}${o.e.s ? ' · ' + esc(o.e.s) : ''}</div>
+              <div class="ep-d ep-note">مش متاحة للتشغيل</div></div>
               ${o.e.th ? `<img class="ep-th" src="${esc(o.e.th)}" alt="" loading="lazy">` : '<span class="ep-th ep-th-ph"></span>'}
               <div class="ep-side">
                 <a class="mini" href="#/a/${x.id}/ep/${o.n}" aria-label="تفاصيل الحلقة ${o.n}">${I.info}</a>
