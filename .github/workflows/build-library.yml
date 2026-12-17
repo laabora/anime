@@ -1,0 +1,140 @@
+name: build-library
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/build-library.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-library
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Probe Jikan reachability from runner
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          out = {"reachable": False, "error": None, "sample": None}
+          try:
+              req = urllib.request.Request(
+                  "https://api.jikan.moe/v4/anime/16498/episodes",
+                  headers={"User-Agent": "anime-plus-build/1.0"})
+              data = json.load(urllib.request.urlopen(req, timeout=30))
+              eps = data.get("data") or []
+              out["reachable"] = True
+              out["sample"] = eps[:3]
+          except Exception as e:
+              out["error"] = str(e)[:300]
+          import os
+          os.makedirs("library", exist_ok=True)
+          json.dump(out, open("library/jikan_probe.json", "w"), ensure_ascii=False)
+          print("jikan reachable:", out["reachable"], out["error"])
+          PY
+
+      - name: Fetch AniList snapshot and build shards
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error, os, math
+          Q = '''query($p:Int,$per:Int){Page(page:$p,perPage:$per){pageInfo{hasNextPage}
+            media(type:ANIME,isAdult:false,sort:POPULARITY_DESC){
+            id idMal format status seasonYear episodes duration averageScore popularity favourites genres
+            title{romaji english native} synonyms coverImage{large} description(asHtml:false)
+            studios(isMain:true){nodes{name}}
+            relations{edges{relationType node{id format seasonYear episodes title{romaji} averageScore}}}}}}'''
+
+          def call(p, per=50, tries=5):
+              body = json.dumps({"query": Q, "variables": {"p": p, "per": per}}).encode()
+              for t in range(tries):
+                  try:
+                      req = urllib.request.Request(
+                          "https://graphql.anilist.co", data=body,
+                          headers={"Content-Type": "application/json",
+                                   "Accept": "application/json",
+                                   "User-Agent": "anime-plus-build/1.0"})
+                      return json.load(urllib.request.urlopen(req, timeout=45))["data"]["Page"]
+                  except urllib.error.HTTPError as e:
+                      time.sleep(30 if e.code == 429 else 3 + 3 * t)
+                  except Exception:
+                      time.sleep(3 + 3 * t)
+              return None
+
+          media, page = [], 1
+          while page <= 200:
+              pg = call(page)
+              if pg is None:
+                  print("stop at page", page)
+                  break
+              media.extend(pg["media"])
+              print("page", page, "total", len(media), flush=True)
+              if not pg["pageInfo"]["hasNextPage"]:
+                  break
+              page += 1
+              time.sleep(1.2)
+
+          os.makedirs("library", exist_ok=True)
+          rows, shards = [], {}
+          PER = 250
+          for m in media:
+              mid = m["id"]
+              sh = mid % (math.ceil(max(1, len(media)) / PER) + 1)
+              rows.append([mid, m.get("idMal") or 0,
+                           (m.get("title") or {}).get("romaji") or "",
+                           (m.get("title") or {}).get("english") or "",
+                           (m.get("title") or {}).get("native") or "",
+                           m.get("seasonYear") or 0, m.get("averageScore") or 0,
+                           m.get("popularity") or 0, m.get("episodes") or 0,
+                           m.get("format") or "", m.get("status") or "",
+                           "|".join(m.get("genres") or []),
+                           (m.get("coverImage") or {}).get("large") or "", sh])
+              rel = []
+              for e in ((m.get("relations") or {}).get("edges") or []):
+                  n = e.get("node") or {}
+                  rel.append([e.get("relationType"), n.get("id"),
+                              (n.get("title") or {}).get("romaji") or "",
+                              n.get("format") or "", n.get("seasonYear") or 0,
+                              n.get("episodes") or 0])
+              import re
+              d = re.sub(r"<[^>]+>", "", m.get("description") or "")
+              d = re.sub(r"\s+", " ", d).strip()[:600]
+              shards.setdefault(sh, {})[str(mid)] = {
+                  "d": d,
+                  "s": [x.get("name") for x in ((m.get("studios") or {}).get("nodes") or [])][:3],
+                  "r": rel[:10],
+              }
+          rows.sort(key=lambda r: -(r[7] or 0))
+          json.dump(rows, open("library/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+          for sh, obj in shards.items():
+              json.dump(obj, open("library/s%d.json" % sh, "w"), ensure_ascii=False, separators=(",", ":"))
+          print("titles", len(rows), "shards", len(shards))
+          PY
+
+      - name: Commit refreshed library
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add library
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "chore: refresh anime library snapshot"
+            git push
+          fi
