@@ -577,6 +577,53 @@ input{font:inherit}
     if (d <= 1500) return 'mid';
     return 'long';
   }
+  /* ---------- توصيات من سلوك المستخدم — محلية بالكامل ---------- */
+  function profileOf() {
+    const tags = {}, langs = {};
+    const add = function (t, w) {
+      if (!t) return;
+      tagsOf(t).forEach(function (g) { tags[g] = (tags[g] || 0) + w; });
+      const lb = langBucket(t);
+      langs[lb] = (langs[lb] || 0) + w;
+    };
+    (S.fav || []).forEach(function (id) { add(BY[id], 3); });
+    (S.later || []).forEach(function (id) { add(BY[id], 1.5); });
+    Object.keys(S.watched || {}).forEach(function (id) {
+      const n = (S.watched[id] || []).length;
+      if (n) add(BY[id], Math.min(4, 1 + n * 0.5));
+    });
+    (S.hist || []).forEach(function (h) { add(BY[h.id], 0.6); });
+    Object.keys(S.prog || {}).forEach(function (id) {
+      const p = S.prog[id];
+      add(BY[id], p && p.dur && (p.pos / p.dur) > 0.6 ? 2 : 0.8);
+    });
+    return { tags: tags, langs: langs };
+  }
+  function seenTitle(id) {
+    return inFav(id) || (S.watched[id] && S.watched[id].length) || !!S.prog[id] ||
+      (S.hist || []).some(function (h) { return h.id === id; });
+  }
+  function recommend(n) {
+    const pr = profileOf();
+    const keys = Object.keys(pr.tags);
+    if (!keys.length) return [];
+    const total = keys.reduce(function (a, k) { return a + pr.tags[k]; }, 0) || 1;
+    const lbTop = Object.keys(pr.langs).sort(function (a, b) { return pr.langs[b] - pr.langs[a]; })[0];
+    return TITLES.filter(function (t) { return !seenTitle(t.id); }).map(function (t) {
+      const shared = [];
+      let s = 0;
+      tagsOf(t).forEach(function (g) { if (pr.tags[g]) { s += pr.tags[g] / total; shared.push(g); } });
+      s = s * 20;
+      if (lbTop && langBucket(t) === lbTop) s += 2.5;
+      if (t.eps.length >= 10) s += 0.8;
+      shared.sort(function (a, b) { return (pr.tags[b] || 0) - (pr.tags[a] || 0); });
+      return { t: t, s: s, shared: shared.slice(0, 2) };
+    }).filter(function (x) { return x.s > 0.5; }).sort(function (a, b) { return b.s - a.s; }).slice(0, n);
+  }
+  function arDate(d) {
+    const x = new Date((d || '') + 'T00:00:00');
+    return isNaN(x) ? '' : x.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
+  }
   function newThisWeek() {
     const cut = Date.now() - 7 * 864e5;
     const fresh = TITLES.filter(function (t) { const d = Date.parse(t.added || '') || 0; return d >= cut; });
@@ -720,7 +767,9 @@ input{font:inherit}
       `<div class="wrap">
         ${cont.length ? `<section class="section"><div class="section-head"><h2>كمّل من حيث وقفت</h2><a class="more" href="#/list">قائمتي ${I.arrow}</a></div>${rowOf(cont.slice(0, 12))}</section>` : ''}
         ${later.length ? `<section class="section"><div class="section-head"><h2>أشاهد لاحقًا</h2><a class="more" href="#/list">قائمتي ${I.arrow}</a></div>${rowOf(later.slice(0, 12))}</section>` : ''}
-      <section class="section"><div class="section-head"><h2>جديد الأسبوع</h2><span class="sub">${newThisWeek().length} عنوان</span><a class="more" href="#/new">الكل ${I.arrow}</a></div>${rowOf(newThisWeek().slice(0, 12))}</section>
+      ${recommend(12).length ? `<section class="section"><div class="section-head"><h2>مقترح ليك</h2><span class="sub">محسوب من اللي بتتفرج عليه — على جهازك بس</span><a class="more" href="#/foryou">الكل ${I.arrow}</a></div>
+        <div class="row">${recommend(12).map(x => `<div class="sim-wrap">${card(x.t)}${x.shared.length ? `<div class="sim-tags">${x.shared.map(g => `<span class="tag chip-tag">لأنك بتحب ${esc(g)}</span>`).join('')}</div>` : ''}</div>`).join('')}</div></section>` : ''}
+      <section class="section"><div class="section-head"><h2>جديد الأسبوع</h2><span class="sub">${newThisWeek().length} عنوان · اتضافوا ${arDate((newThisWeek()[newThisWeek().length - 1] || {}).added)} – ${arDate((newThisWeek()[0] || {}).added)}</span><a class="more" href="#/new">الكل ${I.arrow}</a></div>${rowOf(newThisWeek().slice(0, 12))}</section>
         <section class="section"><div class="section-head"><h2>مدبلج بالعربي</h2><span class="sub">قنوات سبيستون الرسمية</span><a class="more" href="#/browse?lang=ar-dub">الكل ${I.arrow}</a></div>${rowOf(dubbed)}</section>
         <section class="section"><div class="section-head"><h2>أنمي بترجمة</h2><span class="sub">It's Anime · Toei Animation</span><a class="more" href="#/browse?lang=sub">الكل ${I.arrow}</a></div>${rowOf(subbed)}</section>
         <section class="section"><div class="section-head"><h2>أرشيف ملك عام — تحميل مباشر</h2><span class="sub">كلاسيكيات يابانية + CC</span><a class="more" href="#/browse?lang=public-domain">الكل ${I.arrow}</a></div>${rowOf(arc)}</section>
@@ -1090,10 +1139,29 @@ input{font:inherit}
   function newView() {
     const list = newThisWeek();
     const eps = list.reduce((a, t) => a + t.eps.length, 0);
+    const dates = list.map(function (t) { return t.added || ''; }).filter(Boolean).sort();
+    const span = dates.length ? (arDate(dates[0]) + ' – ' + arDate(dates[dates.length - 1])) : '';
     const html = `<div class="wrap">
-      <div class="page-head"><h1>جديد الأسبوع</h1><p>${list.length} عنوان · ${eps} حلقة اتضافت خلال آخر ٧ أيام · بيتحدّث مع تحديث الكتالوج</p></div>
+      <div class="page-head"><h1>جديد الأسبوع</h1><p>${list.length} عنوان · ${eps} حلقة · تواريخ الإضافة: ${span || '—'} · بيتحدّث مع كل تحديث للكتالوج</p></div>
       <div class="chips" style="margin-bottom:8px"><button class="chip chip-go" data-surprise="1">${I.film} فاجئني بعنوان</button><a class="chip" href="#/browse">كل الكتالوج</a></div>
-      ${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : emptyHTML('مفيش جديد', 'لسه مفيش عناوين جديدة الأسبوع ده.')}
+      ${list.length ? `<div class="grid">${list.map(function (t) {
+        return `<div class="sim-wrap">${card(t)}<div class="sim-tags"><span class="tag chip-tag">اتضاف ${arDate(t.added)}</span></div></div>`;
+      }).join('')}</div>` : emptyHTML('مفيش جديد', 'لسه مفيش عناوين جديدة الأسبوع ده.')}
+      ${footer()}
+    </div>`;
+    render(html);
+  }
+  function forYouView() {
+    const rec = recommend(24);
+    const pr = profileOf();
+    const top = Object.keys(pr.tags).sort(function (a, b) { return pr.tags[b] - pr.tags[a]; }).slice(0, 6);
+    const html = `<div class="wrap">
+      <div class="page-head"><h1>مقترح ليك</h1><p>محسوب من اللي فتحته وخلّصته وحطّيته في المفضلة. كله على جهازك، مفيش حساب ولا رفع لأي حاجة.</p></div>
+      ${top.length ? `<div class="chips" style="margin-bottom:10px"><span class="chip on">ذوقك دلوقتي: ${top.map(function (g) { return esc(g); }).join(' · ')}</span></div>` : ''}
+      ${rec.length ? `<div class="grid">${rec.map(function (x) {
+        return `<div class="sim-wrap">${card(x.t)}${x.shared.length ? `<div class="sim-tags">${x.shared.map(function (g) { return `<span class="tag chip-tag">لأنك بتحب ${esc(g)}</span>`; }).join('')}</div>` : ''}</div>`;
+      }).join('')}</div>`
+        : `<div class="empty"><div class="ico">${I.film}</div><h3>لسه محتاج أعرف ذوقك</h3><p>افتح حلقة أو حلقتين، أو ضيف عنوان للمفضلة، وأنا أقترح عليك من الوسوم اللي بتحبها.</p><a class="btn btn-primary" href="#/browse" style="margin-top:12px">${I.grid}<span>استكشف</span></a></div>`}
       ${footer()}
     </div>`;
     render(html);
@@ -1355,6 +1423,7 @@ input{font:inherit}
     if (seg[0] === 'search') return searchView(params);
     if (seg[0] === 'list') return listView();
     if (seg[0] === 'new') return newView();
+    if (seg[0] === 'foryou') return forYouView();
     if (seg[0] === 'notices') return noticesView();
     if (seg[0] === 'offline') return offlineView();
     if (seg[0] === 't' && seg[1]) return titleView(seg[1]);
