@@ -311,6 +311,7 @@ input{font:inherit}
 .lib-ep .ep-main{flex:1 1 auto;min-width:0;text-align:right}
 .lib-ep .ep-t{font-weight:600}
 .lib-ep .ep-t{font-size:13px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.lib-ep .ep-d{font-size:11px;margin-top:2px;color:var(--txt-3,#8b8b9b)}
+.lib-ep .ep-d{font-size:11px;margin-top:2px;color:var(--txt-3,#8b8b9b);white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
+.lib-ep .ep-note{color:#c98a3a;font-size:10.5px}
 .lib-ep .ep-side{display:flex;gap:6px;flex:0 0 auto;margin:0}
 @media(max-width:520px){.lib-ep .ep-th{width:52px;height:30px;flex-basis:52px}.lib-ep .ep-t{font-size:12.5px}}
