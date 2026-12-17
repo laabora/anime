@@ -631,6 +631,35 @@ input{font:inherit}
     }
   }
 
+
+  /* ---------- similar titles (computed) ---------- */
+  function langBucket(t) { return t.lang === 'ar-dub' ? 'ar' : (t.lang === 'public-domain' ? 'arc' : 'sub'); }
+  function similarTo(t, n) {
+    const nz = norm(t.ar + ' ' + t.en + ' ' + (t.genres || []).join(' '));
+    const scored = TITLES.filter(function (x) { return x.id !== t.id; }).map(function (x) {
+      let s = 0;
+      (x.genres || []).forEach(function (g) { if ((t.genres || []).indexOf(g) >= 0) s += 4; });
+      if (langBucket(x) === langBucket(t)) s += 2;
+      const dy = Math.abs((x.year || 0) - (t.year || 0));
+      if (dy && dy <= 2) s += 3; else if (dy <= 5) s += 2; else if (dy <= 10) s += 1;
+      if (x.source === t.source) s += 1;
+      const nx = norm(x.ar + ' ' + x.en + ' ' + (x.genres || []).join(' '));
+      if (nx.split(' ').some(function (w) { return w.length > 3 && nz.indexOf(w) >= 0; })) s += 1;
+      return { t: x, s: s };
+    }).sort(function (p, q) { return q.s - p.s || (q.t.year || 0) - (p.t.year || 0); });
+    const strong = scored.filter(function (x) { return x.s >= 4; }).map(function (x) { return x.t; });
+    const picks = strong.slice(0, n);
+    if (picks.length < n) {
+      scored.forEach(function (x) {
+        if (picks.length < n && picks.indexOf(x.t) < 0 && langBucket(x.t) === langBucket(t)) picks.push(x.t);
+      });
+    }
+    if (picks.length < n) {
+      TITLES.forEach(function (x) { if (picks.length < n && x.id !== t.id && picks.indexOf(x) < 0) picks.push(x); });
+    }
+    return picks;
+  }
+
   /* ---------- title page ---------- */
   function titleView(id) {
     const t = BY[id];
@@ -683,6 +712,10 @@ input{font:inherit}
               </div>
             </div>`;
           }).join('')}</div>
+        </section>
+        <section class="section">
+          <div class="section-head"><h2>أنميات مشابهة</h2><span class="sub">محسوبة من التصنيف والوسوم والسنة واللغة</span></div>
+          ${rowOf(similarTo(t, 10))}
         </section>
         ${footer()}
       </div>
