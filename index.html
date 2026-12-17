@@ -326,7 +326,8 @@ input{font:inherit}
 .lib-ep .ep-main{flex:1 1 auto;min-width:0;text-align:right}
 .lib-ep .ep-t{font-weight:600}
 .lib-ep .ep-t{font-size:13px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.lib-ep .ep-d{font-size:11px;margin-top:2px;color:var(--txt-3,#8b8b9b)}
+.lib-ep .ep-d{font-size:11px;margin-top:2px;color:var(--txt-3,#8b8b9b);white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
+.lib-ep .ep-note{color:#c98a3a;font-size:10.5px}
 .lib-ep .ep-side{display:flex;gap:6px;flex:0 0 auto;margin:0}
 @media(max-width:520px){.lib-ep .ep-th{width:52px;height:30px;flex-basis:52px}.lib-ep .ep-t{font-size:12.5px}}
 </style>
@@ -1637,7 +1638,8 @@ window.AR_SYN={"16498":"قبل مئات السنين كادت البشرية ت�
           box.innerHTML = `<div class="src-card" style="margin-bottom:12px">${I.shield}<div>عناوين ${list.length} حلقة من بيانات AniList${sites.length ? ' (المنصات: ' + esc(sites.join(' · ')) + ')' : ''}. دي <b>بيانات وصفية</b> — مش تأكيد إن الحلقة تتفرج جوه التطبيق.</div></div>
             <div class="eps lib-eps">${list.map(function (o) { return `<div class="ep lib-ep">
               <div class="ep-main"><div class="ep-t">${esc(o.e.t.replace(/^Episode\s*\d+\s*[-–]?\s*/i, ''))}</div>
-              <div class="ep-d">الحلقة ${o.n}${o.e.s ? ' · ' + esc(o.e.s) : ''} · مش متاحة للتشغيل هنا</div></div>
+              <div class="ep-d">الحلقة ${o.n}${o.e.s ? ' · ' + esc(o.e.s) : ''}</div>
+              <div class="ep-d ep-note">مش متاحة للتشغيل</div></div>
               ${o.e.th ? `<img class="ep-th" src="${esc(o.e.th)}" alt="" loading="lazy">` : '<span class="ep-th ep-th-ph"></span>'}
               <div class="ep-side">
                 <a class="mini" href="#/a/${x.id}/ep/${o.n}" aria-label="تفاصيل الحلقة ${o.n}">${I.info}</a>
