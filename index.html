@@ -1415,6 +1415,24 @@ window.AR_SYN={"16498":"قبل مئات السنين كادت البشرية ت�
       LIB.wait.splice(0).forEach(function (f) { try { f(); } catch (x) {} });
     });
   }
+  const LIBEPS = { data: null, loading: false, wait: [] };
+  function libEps(cb) {
+    if (LIBEPS.data) return cb(LIBEPS.data);
+    LIBEPS.wait.push(cb);
+    if (LIBEPS.loading) return;
+    LIBEPS.loading = true;
+    fetch('library/episodes.json').then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+      LIBEPS.data = d || {}; LIBEPS.loading = false;
+      LIBEPS.wait.splice(0).forEach(function (f) { try { f(LIBEPS.data); } catch (e) {} });
+    }).catch(function () {
+      LIBEPS.data = {}; LIBEPS.loading = false;
+      LIBEPS.wait.splice(0).forEach(function (f) { try { f(LIBEPS.data); } catch (e) {} });
+    });
+  }
+  function epNoFromTitle(t) {
+    const m = String(t || '').match(/episode\s*(\d+)/i) || String(t || '').match(/^\s*(\d+)\s*[-–]/);
+    return m ? parseInt(m[1], 10) : 0;
+  }
   function libGet(id, cb) {
     id = String(id);
     if (LIB.shards[id]) return cb(LIB.shards[id]);
@@ -1586,14 +1604,31 @@ window.AR_SYN={"16498":"قبل مئات السنين كادت البشرية ت�
                 <div class="ep-main"><div class="ep-t">${esc(r[2] || 'بدون عنوان')}</div><div class="ep-d">${esc(r[4] || 'سنة غير متاحة')} · ${r[5] ? r[5] + ' حلقة' : 'عدد الحلقات غير متاح'} · ${esc(String(r[0]))}</div></div>
                 <div class="ep-side"><a class="mini" href="#/a/${r[1]}">${I.next}</a></div></div>`; }).join('')}</div></section>` : ''}
             <section class="section"><div class="section-head"><h2>الحلقات</h2><span class="sub">${eps ? eps + ' حلقة (أرقام من AniList)' : 'عدد الحلقات غير متاح'}</span></div>
-              ${eps ? `<div class="src-card" style="margin-bottom:12px">${I.info}<div>عناوين الحلقات وتواريخ نزولها <b>غير متاحة</b> لحد ما بيانات الحلقات تتوفر. الأرقام من AniList (${eps} حلقة)، وكل حلقة لها صفحتها.</div></div>
-                <div class="chips ep-chips">${epRows.map(function (n) { return `<a class="chip" href="#/a/${x.id}/ep/${n}">${n}</a>`; }).join('')}</div>`
+              ${eps ? `<div id="epBox"><div class="src-card" style="margin-bottom:12px">${I.info}<div>عناوين الحلقات وتواريخ نزولها <b>غير متاحة</b> لحد ما بيانات الحلقات تتوفر. الأرقام من AniList (${eps} حلقة)، وكل حلقة لها صفحتها.</div></div>
+                <div class="chips ep-chips">${epRows.map(function (n) { return `<a class="chip" href="#/a/${x.id}/ep/${n}">${n}</a>`; }).join('')}</div></div>`
                 : `<div class="empty"><div class="ico">${I.film}</div><h3>عدد الحلقات غير متاح</h3><p>AniList ماعندهاش عدد حلقات للعنوان ده — مش هنخترع رقم.</p></div>`}
             </section>
             ${footer()}
           </div>
         </div>`;
         render(html);
+        libEps(function (data) {
+          const rec = data[String(x.id)];
+          const box = document.getElementById('epBox');
+          if (!rec || !rec.se || !rec.se.length || !box) return;
+          const list = rec.se.map(function (e, i) {
+            const n = epNoFromTitle(e.t) || (i + 1);
+            return { n: n, e: e };
+          });
+          const sites = Array.from(new Set(list.map(function (o) { return o.e.s; }).filter(Boolean)));
+          box.innerHTML = `<div class="src-card" style="margin-bottom:12px">${I.shield}<div>عناوين ${list.length} حلقة من بيانات AniList${sites.length ? ' (المنصات: ' + esc(sites.join(' · ')) + ')' : ''}. دي <b>بيانات وصفية</b> — مش تأكيد إن الحلقة تتفرج جوه التطبيق.</div></div>
+            <div class="eps">${list.map(function (o) { return `<div class="ep">
+              ${o.e.th ? `<img src="${esc(o.e.th)}" alt="" loading="lazy" style="width:64px;height:36px;object-fit:cover;border-radius:6px;flex:none">` : ''}
+              <div class="ep-main"><div class="ep-t">${esc(o.e.t.replace(/^Episode\s*\d+\s*[-–]?\s*/i, ''))}</div>
+              <div class="ep-d">الحلقة ${o.n}${o.e.s ? ' · ' + esc(o.e.s) : ''}</div></div>
+              <div class="ep-side">${o.e.u ? `<a class="mini" href="${esc(o.e.u)}" target="_blank" rel="noopener" aria-label="افتح على المنصة">${I.next}</a>` : ''}<a class="mini" href="#/a/${x.id}/ep/${o.n}">${I.play}</a></div>
+            </div>`; }).join('')}</div>`;
+        });
       });
     });
   }
@@ -1610,7 +1645,8 @@ window.AR_SYN={"16498":"قبل مئات السنين كادت البشرية ت�
         <div class="crumb"><a href="#/a/${x.id}">${I.arrow} ${esc(x.en || x.romaji)}</a></div>
         <div class="page-head"><h1>الحلقة ${num}${total ? ' من ' + total : ''}</h1>
           <p>${esc(x.en || x.romaji)} · ${esc(fmtLabel(x.fmt))} · ${esc(x.year || '')}</p></div>
-        <div class="src-card">${I.info}<div><b>الحلقة دي مش متاحة للمشاهدة حاليًا.</b> عندنا بيانات العنوان من AniList، لكن مفيش مصدر بث مرخّص للحلقة دي عندنا، فمش بنعرضها كأنها متاحة. عنوان الحلقة وتاريخ نزولها: <b>غير متاح</b>.</div></div>
+        <div id="epDetail">${''}</div>
+        <div class="src-card">${I.info}<div><b>الحلقة دي مش متاحة للمشاهدة جوه التطبيق.</b> عندنا بيانات العنوان من AniList، ومفيش مصدر بث مرخّص بيسمح بالتضمين للحلقة دي، فمش بنعرضها كأنها متاحة.</div></div>
         <div class="chips" style="margin-top:14px">
           ${prev ? `<a class="btn btn-ghost btn-sm" href="${prev}">${I.arrow}<span>الحلقة السابقة</span></a>` : ''}
           ${next ? `<a class="btn btn-ghost btn-sm" href="${next}"><span>الحلقة التالية</span>${I.next}</a>` : ''}
@@ -1620,6 +1656,18 @@ window.AR_SYN={"16498":"قبل مئات السنين كادت البشرية ت�
         <div class="src-card" style="margin-top:16px">${I.shield}<div>${PLATFORMS.map(function (p) { return `<a href="${p.url(x.en || x.romaji)}" target="_blank" rel="noopener">${esc(p.name)}</a>`; }).join(' · ')} — روابط بحث، مش تأكيد توفر.</div></div>
         ${footer()}
       </div>`);
+      libEps(function (data) {
+        const rec = data[String(x.id)];
+        const box = document.getElementById('epDetail');
+        if (!rec || !rec.se || !rec.se.length || !box) return;
+        const hit = rec.se.filter(function (e, i) { return (epNoFromTitle(e.t) || (i + 1)) === num; })[0];
+        if (!hit) return;
+        box.innerHTML = `<div class="src-card" style="margin-bottom:12px">${I.shield}<div><b>${esc(hit.t)}</b><br>
+          ${hit.s ? 'متاحة رسميًا على: <b>' + esc(hit.s) + '</b>' : ''}
+          ${hit.u ? ' — <a href="' + esc(hit.u) + '" target="_blank" rel="noopener">افتح صفحة الحلقة على المنصة</a>' : ''}<br>
+          <span class="langsw-note">دي بيانات وصفية من AniList وليست تشغيل داخل التطبيق.</span></div></div>
+          ${hit.th ? `<div class="tp-poster" style="max-width:260px;margin-bottom:12px"><img src="${esc(hit.th)}" alt=""></div>` : ''}`;
+      });
     });
   }
 
