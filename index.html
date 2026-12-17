@@ -309,6 +309,12 @@ input{font:inherit}
 .ep.is-watched .ep-t{color:var(--txt-3,#8b8b9b)}
 .ep.is-watched .ep-num{background:rgba(45,212,168,.14);color:#2dd4a8;border-color:rgba(45,212,168,.3)}
 .mini.on{background:rgba(45,212,168,.16);color:#2dd4a8;border-color:rgba(45,212,168,.35)}
+
+/* ---------- v5: تبديل النسخة مدبلج/مترجم ---------- */
+.langsw{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 4px}
+.langsw .chip{border-radius:11px}
+.langsw .chip.is-off{opacity:.42;cursor:not-allowed}
+.langsw-note{font-size:11.5px;color:var(--txt-3,#8b8b9b)}
 </style>
 </head>
 <body>
@@ -372,7 +378,7 @@ input{font:inherit}
   TITLES.forEach(t => { BY[t.id] = t; });
 
   /* ---------- storage ---------- */
-  const KEY = { later: 'ap.later.v1', prog: 'ap.progress.v1', dl: 'ap.downloads.v1', fav: 'ap.fav.v1', hist: 'ap.hist.v1', watched: 'ap.watched.v1', subs: 'ap.subs.v1', snap: 'ap.snap.v1', notices: 'ap.notices.v1' };
+  const KEY = { later: 'ap.later.v1', prog: 'ap.progress.v1', dl: 'ap.downloads.v1', fav: 'ap.fav.v1', hist: 'ap.hist.v1', watched: 'ap.watched.v1', subs: 'ap.subs.v1', snap: 'ap.snap.v1', notices: 'ap.notices.v1', lang: 'ap.lang.v1' };
   const store = {
     read(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } },
     write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -380,7 +386,7 @@ input{font:inherit}
   const S = {
     later: store.read(KEY.later, []), prog: store.read(KEY.prog, {}), dl: store.read(KEY.dl, {}),
     fav: store.read(KEY.fav, []), hist: store.read(KEY.hist, []), watched: store.read(KEY.watched, {}),
-    subs: store.read(KEY.subs, []), notices: store.read(KEY.notices, [])
+    subs: store.read(KEY.subs, []), notices: store.read(KEY.notices, []), lang: store.read(KEY.lang, {})
   };
   const saveLater = () => store.write(KEY.later, S.later);
   const saveProg = () => store.write(KEY.prog, S.prog);
@@ -529,6 +535,35 @@ input{font:inherit}
     copyText(url);
   }
   function qualitiesOf(e) { return (e.files && e.files.length) ? e.files : [{ q: 'الأصلية', url: e.file }]; }
+  /* ---------- نسخ اللغة: مدبلج / مترجم ---------- */
+  const LANGNAME = { dub: 'مدبلج عربي', sub: 'مترجم' };
+  function langsOf(t) { return (t.langs && t.langs.length) ? t.langs : (t.lang === 'ar-dub' ? ['dub'] : ['sub']); }
+  function defaultLang(t) { return t.lang === 'ar-dub' ? 'dub' : 'sub'; }
+  function pickedLang(t) {
+    const p = S.lang[t.id];
+    return (p && langsOf(t).indexOf(p) >= 0) ? p : defaultLang(t);
+  }
+  function setLang(t, lang) {
+    if (langsOf(t).indexOf(lang) < 0) return false;
+    S.lang[t.id] = lang; store.write(KEY.lang, S.lang);
+    return true;
+  }
+  function variantOf(t, e, lang) {
+    if (e.v && e.v[lang]) return e.v[lang];
+    if (langsOf(t).indexOf(lang) < 0) return null;
+    return { yt: e.yt, file: e.file, files: e.files, t: e.t, d: e.d };
+  }
+  function langSwitchHTML(t, ctx) {
+    const have = langsOf(t), cur = pickedLang(t);
+    return '<div class="langsw">' + ['dub', 'sub'].map(function (l) {
+      const ok = have.indexOf(l) >= 0;
+      const on = ok && cur === l;
+      const why = ok ? '' : 'المصدر الرسمي بينزل ' + LANGNAME[cur] + ' بس — ' + LANGNAME[l] + ' مش متاح للأنمي ده';
+      return '<button class="chip' + (on ? ' on' : '') + (ok ? '' : ' is-off') + '" ' +
+        (ok ? 'data-setlang="' + esc(t.id) + ':' + l + '"' : 'disabled title="' + esc(why) + '"') + '>' +
+        esc(LANGNAME[l]) + (ok ? '' : ' (مش متاح)') + '</button>';
+    }).join('') + '<span class="langsw-note">' + esc(ctx === 'watch' ? 'الاختيار بيتطبق على باقي الحلقات وبيتفضل محفوظ' : 'بتختار النسخة اللي تتفرج بيها') + '</span></div>';
+  }
   function avgDur(t) {
     const ds = (t.eps || []).map(function (e) { return e.d || 0; }).filter(Boolean);
     if (!ds.length) return 0;
@@ -840,7 +875,8 @@ input{font:inherit}
               <span class="tag">${t.eps.length} حلقة</span>
               ${watchedCount ? `<span class="tag mint">اتفرجت ${watchedCount}</span>` : ''}
             </div>
-            <div class="tagrow">${(t.tags || []).map(g => `<a class="tag chip-tag" href="#/search?q=${encodeURIComponent(g)}">#${esc(g)}</a>`).join('')}</div>
+            <div class="tagrow">${(t.tags || []).map(g => `<a class="tag chip-tag" href="#/search?q=${encodeURIComponent(g)}">${esc(g)}</a>`).join('')}</div>
+            ${langSwitchHTML(t, 'title')}
             <p class="tp-syn">${esc(t.syn)}</p>
             <div class="tp-actions">
               <a class="btn btn-primary" href="#/w/${esc(t.id)}/${p ? p.ep : 1}">${I.play}<span>${p ? 'كمّل الحلقة ' + p.ep : 'ابدأ المشاهدة'}</span></a>
@@ -910,6 +946,8 @@ input{font:inherit}
     const e = t.eps[i - 1];
     const p = progressOf(t.id);
     const resume = p && p.ep === i && p.pos > 10 && p.pos < (p.dur - 15) ? p.pos : 0;
+    const lang = pickedLang(t);
+    const vsrc = variantOf(t, e, lang) || e;
     currentWatch = { id: t.id, i: i };
     pushHist(t.id, i);
     const next = i < t.eps.length ? `#/w/${t.id}/${i + 1}` : '';
@@ -917,7 +955,7 @@ input{font:inherit}
     const html = `<div class="wrap watch">
       <div class="crumb"><a href="#/t/${esc(t.id)}">${I.arrow} ${esc(t.ar)}</a></div>
       <div class="player" id="playerBox">${isArchive(t)
-        ? `<video id="vid" controls autoplay playsinline preload="metadata" src="${esc(e.file)}"></video>`
+        ? `<video id="vid" controls autoplay playsinline preload="metadata" src="${esc(vsrc.file)}"></video>`
         : `<div id="ytbox"></div>`}
         ${next ? `<a class="next-over" href="${next}">الحلقة اللي بعدها ${I.next}</a>` : ''}
       </div>
@@ -929,12 +967,13 @@ input{font:inherit}
         <span class="sp"></span>
         ${isArchive(t)
           ? `<button class="btn btn-soft btn-sm" data-dlq="${esc(t.id)}:${i}">${I.download}<span>تحميل${qs.length > 1 ? ' (اختر الجودة)' : ''}</span></button>`
-          : `<a class="btn btn-soft btn-sm" href="https://www.youtube.com/watch?v=${esc(e.yt)}" target="_blank" rel="noopener">${I.yt}<span>شوفها أوفلاين على يوتيوب</span></a>`}
+          : `<a class="btn btn-soft btn-sm" href="https://www.youtube.com/watch?v=${esc(vsrc.yt)}" target="_blank" rel="noopener">${I.yt}<span>شوفها أوفلاين على يوتيوب</span></a>`}
         <button class="btn btn-ghost btn-sm" data-watched="${esc(t.id)}:${i}">${isWatched(t.id, i) ? I.check : I.eye}<span>${isWatched(t.id, i) ? 'اتفرجت' : 'علّم اتفرجت'}</span></button>
         <button class="btn btn-ghost btn-sm" data-later="${esc(t.id)}">${inLater(t.id) ? I.check : I.plus}<span>قائمتي</span></button>
         <button class="btn btn-ghost btn-sm" data-share="${esc(t.id)}:${i}">${I.share}<span>شارك</span></button>
         ${next ? `<a class="btn btn-primary btn-sm" href="${next}">الحلقة اللي بعدها ${I.next}</a>` : ''}
       </div>
+      ${langSwitchHTML(t, 'watch')}
       <div class="qpanel" id="qpanel" hidden></div>
       <div class="ep-strip">${t.eps.map(x => `<a class="ep-chip ${x.i === i ? 'on' : ''}" href="#/w/${esc(t.id)}/${x.i}">${x.i}. ${esc(x.t.length > 26 ? x.t.slice(0, 26) + '…' : x.t)}</a>`).join('')}</div>
       <div class="src-card" style="margin-top:16px">${I.shield}<div>${isArchive(t)
@@ -960,7 +999,7 @@ input{font:inherit}
         const box = $('#ytbox');
         if (!box) return;
         ytPlayer = new YT.Player(box, {
-          videoId: e.yt,
+          videoId: vsrc.yt,
           playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, hl: 'ar', start: Math.floor(resume) },
           events: {
             onReady: ev => { try { ev.target.playVideo(); } catch (x) {} },
@@ -1105,7 +1144,8 @@ input{font:inherit}
   function dlItem(id, i, qi) {
     const t = BY[id]; if (!t) return null;
     const ep = t.eps[i - 1]; if (!ep || !ep.file) return null;
-    const qs = qualitiesOf(ep);
+    const vsrc = variantOf(t, ep, pickedLang(t)) || ep;
+    const qs = qualitiesOf(vsrc);
     const pick = (qi != null && qs[qi]) ? qs[qi] : qs[0];
     const ext = (pick.url.split('?')[0].match(/\.([a-z0-9]{2,5})$/i) || [])[1] || 'ogv';
     const name = (t.ar + ' - ' + ep.i + (qs.length > 1 ? ' - ' + pick.q : '') + '.' + ext).replace(/[\\/:*?"<>|]/g, '-');
@@ -1345,6 +1385,14 @@ input{font:inherit}
       if (!t) return;
       if (v[1]) shareLink('/w/' + v[0] + '/' + v[1], t.ar + ' — حلقة ' + v[1]);
       else shareLink('/t/' + v[0], t.ar);
+      return;
+    }
+    const langBtn = e.target.closest('[data-setlang]');
+    if (langBtn) {
+      e.preventDefault();
+      const v = langBtn.getAttribute('data-setlang').split(':');
+      const t = BY[v[0]];
+      if (t && setLang(t, v[1])) { toast('اتغيرت النسخة لـ' + LANGNAME[v[1]]); route(); }
       return;
     }
     const surBtn = e.target.closest('[data-surprise]');
