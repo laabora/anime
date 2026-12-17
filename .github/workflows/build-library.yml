@@ -127,11 +127,16 @@ jobs:
           print("titles", len(rows), "shards", len(shards))
           PY
 
+      - name: Build index.html from sources
+        run: |
+          python3 src/build.py
+          ls -l index.html
+
       - name: Commit refreshed library
         run: |
           git config user.name "anime-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add library
+          git add library index.html src
           if git diff --cached --quiet; then
             echo "no changes"
           else
