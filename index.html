@@ -1575,9 +1575,8 @@ window.LIBRARY_DETAILS={"16498":{"d":"Several hundred years ago, humans were nea
                 <div class="ep-main"><div class="ep-t">${esc(r[2] || 'بدون عنوان')}</div><div class="ep-d">${esc(r[4] || 'سنة غير متاحة')} · ${r[5] ? r[5] + ' حلقة' : 'عدد الحلقات غير متاح'} · ${esc(String(r[0]))}</div></div>
                 <div class="ep-side"><a class="mini" href="#/a/${r[1]}">${I.next}</a></div></div>`; }).join('')}</div></section>` : ''}
             <section class="section"><div class="section-head"><h2>الحلقات</h2><span class="sub">${eps ? eps + ' حلقة (أرقام من AniList)' : 'عدد الحلقات غير متاح'}</span></div>
-              ${eps ? `<div class="eps">${epRows.slice(0, 300).map(function (n) { return `<div class="ep"><span class="ep-num">${n}</span>
-                <div class="ep-main"><div class="ep-t">الحلقة ${n}</div><div class="ep-d">عنوان الحلقة وتاريخها: غير متاح</div></div>
-                <div class="ep-side"><a class="mini" href="#/a/${x.id}/ep/${n}">${I.play}</a></div></div>`; }).join('')}</div>`
+              ${eps ? `<div class="src-card" style="margin-bottom:12px">${I.info}<div>عناوين الحلقات وتواريخ نزولها <b>غير متاحة</b> لحد ما بيانات الحلقات تتوفر. الأرقام من AniList (${eps} حلقة)، وكل حلقة لها صفحتها.</div></div>
+                <div class="chips ep-chips">${epRows.map(function (n) { return `<a class="chip" href="#/a/${x.id}/ep/${n}">${n}</a>`; }).join('')}</div>`
                 : `<div class="empty"><div class="ico">${I.film}</div><h3>عدد الحلقات غير متاح</h3><p>AniList ماعندهاش عدد حلقات للعنوان ده — مش هنخترع رقم.</p></div>`}
             </section>
             ${footer()}
