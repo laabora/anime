@@ -315,6 +315,7 @@ input{font:inherit}
 .langsw .chip{border-radius:11px}
 .langsw .chip.is-off{opacity:.42;cursor:not-allowed}
 .langsw-note{font-size:11.5px;color:var(--txt-3,#8b8b9b)}
+.qp-lic{font-size:11.5px;color:var(--txt-3,#8b8b9b);margin:-4px 0 10px}
 </style>
 </head>
 <body>
@@ -926,7 +927,7 @@ input{font:inherit}
           }).join('')}</div>
         </section>
         ${t.eps.length < 3 ? `<div class="src-card" style="margin-top:14px">${I.info}
-          <div><b>المتاح للتضمين من المصدر الرسمي ${t.eps.length === 1 ? 'حلقة واحدة' : 'حلقتين'} بس.</b> باقي الحلقات مش مسموح بتضمينها هنا — متاحة رسميًا على:
+          <div><b>المتاح للتضمين من المصدر الرسمي ${t.eps.length === 1 ? 'حلقة واحدة' : 'حلقتين'} بس.</b> باقي الحلقات مش مسموح بتضمينها هنا. مش متحققين إن الموسم ده نفسه متاح في مصر على المنصات دي، فدوّر عليه على:
           ${PLATFORMS.map(p => `<a href="${p.url(t.en || t.ar)}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(' · ')}</div></div>` : ''}
         <section class="section">
           <div class="section-head"><h2>أنميات مشابهة</h2><span class="sub">تشابه القصة والوسوم أولًا، واللغة بعدها، والسنة عامل صغير</span></div>
@@ -1121,6 +1122,7 @@ input{font:inherit}
         <button class="chip" data-dlclear="1">مسح المنتهية</button>
         <a class="chip" href="#/browse?lang=public-domain">أرشيف ملك عام</a>
       </div>
+      <div class="src-card" style="margin-bottom:14px">${I.shield}<div>التحميل هنا للملفات اللي إعادة توزيعها مسموحة بس: ملك عام وCreative Commons من ويكيميديا كومنز وأرشيف الإنترنت، وكل ملف معاه مصدره وترخيصه. التضمين من يوتيوب مش ترخيص تحميل، فمفيش زرار تحميل لأي حلقة على يوتيوب.</div></div>
       <div class="eps" id="dlBox"></div>
       ${footer()}
     </div>`;
@@ -1325,7 +1327,8 @@ input{font:inherit}
       const box = $('#playerBox');
       if (box && box.parentNode) box.parentNode.insertBefore(panel, box.nextSibling); else return;
     }
-    panel.innerHTML = '<div class="qp-head">اختر جودة التحميل — ' + esc(t.ar) + ' · حلقة ' + i + '</div><div class="chips">' +
+    panel.innerHTML = '<div class="qp-head">اختر جودة التحميل — ' + esc(t.ar) + ' · حلقة ' + i + '</div>' +
+      '<div class="qp-lic">الترخيص: ' + esc(t.license) + ' · المصدر: ' + esc(t.source) + '</div><div class="chips">' +
       qs.map(function (q, qi) { return '<button class="chip" data-dl="' + esc(id) + ':' + i + ':' + qi + '">' + esc(q.q) + '</button>'; }).join('') +
       '<button class="chip" data-qclose="1">إلغاء</button></div>';
     panel.hidden = false;
