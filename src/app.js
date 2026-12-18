@@ -1038,19 +1038,38 @@
     }).then(function (rows) {
       LIB.shards[letter] = rows.map(rowObj);
       cb(LIB.shards[letter]);
-    }).catch(function () { LIB.shards[letter] = []; cb([]); });
+    }).catch(function () {
+      if (LIB.full) {
+        LIB.shards[letter] = LIB.full.filter(function (x) { return letterOf(x.title) === letter; });
+        return cb(LIB.shards[letter]);
+      }
+      LIB.shards[letter] = []; cb([]);
+    });
   }
   function libSec(cb) {
     if (LIB.sec) return cb(LIB.sec);
     LIB.wait.push(cb);
     if (LIB.loadingSec) return;
     LIB.loadingSec = true;
-    fetch('library/sec.json').then(function (r) { return r.json(); }).then(function (d) {
+    const done = function (d) {
       LIB.sec = d; LIB.loadingSec = false;
       LIB.wait.splice(0).forEach(function (f) { try { f(d); } catch (e) {} });
-    }).catch(function () {
-      LIB.sec = { total: 0 }; LIB.loadingSec = false;
-      LIB.wait.splice(0).forEach(function (f) { try { f(LIB.sec); } catch (e) {} });
+    };
+    fetch('library/sec.json').then(function (r) { if (!r.ok) throw new Error('no sec'); return r.json(); }).then(done).catch(function () {
+      fetch('library/index.json').then(function (r) { return r.json(); }).then(function (rows) {
+        LIB.full = rows.map(rowObj);
+        const rated = LIB.full.filter(function (x) { return x.score > 0 && x.status !== 'UPCOMING'; }).sort(function (a, b) { return b.score - a.score; });
+        const slim = function (x) { return [x.id, x.title, x.fmt, x.eps, x.status, x.year, x.score, (x.genres || []).join('|'), x.cover, x.thumb, (x.syn || []).join('|')]; };
+        done({
+          total: LIB.full.length,
+          top_rated: rated.slice(0, 20).map(slim),
+          longest: LIB.full.slice().sort(function (a, b) { return (b.eps || 0) - (a.eps || 0); }).slice(0, 20).map(slim),
+          newest: LIB.full.filter(function (x) { return x.year >= 2024; }).sort(function (a, b) { return b.year - a.year; }).slice(0, 20).map(slim),
+          ongoing: LIB.full.filter(function (x) { return x.status === 'ONGOING'; }).slice(0, 20).map(slim),
+          finished: LIB.full.filter(function (x) { return x.status === 'FINISHED' && x.score >= 7; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 20).map(slim),
+          top100: rated.slice(0, 100).map(slim)
+        });
+      }).catch(function () { done({ total: 0 }); });
     });
   }
   const FMT = { TV: 'مسلسل', TV_SHORT: 'مسلسل قصير', MOVIE: 'فيلم', SPECIAL: 'حلقة خاصة', OVA: 'OVA', ONA: 'ONA', MUSIC: 'موسيقى' };
@@ -1075,7 +1094,7 @@
     const l = letterOf(x.title);
     return `<a class="card" href="#/a/${l}/${x.id}">
       <div class="card-thumb">
-        <img src="${esc(x.thumb || x.cover)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(x.cover)}'">
+        <img src="${esc(x.cover || x.thumb)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(x.thumb)}'">
         <span class="pill sub">${esc(fmtLabel(x.fmt))}</span>
         ${x.score ? `<span class="pill gold" style="inset-inline-start:8px;inset-inline-end:auto">${libScore(x)}</span>` : ''}
         ${w ? '<span class="pill dl">متاح للمشاهدة</span>' : ''}
