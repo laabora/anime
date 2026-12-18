@@ -197,14 +197,20 @@ def main():
         with open(dbp, encoding="utf-8") as f:
             for i, e in enumerate(json.load(f).get("data") or []):
                 pop[i + 1] = len(e.get("sources") or [])
-    rows.sort(key=lambda r: (-pop.get(r[0], 0), -r[1].__len__()))
+    rows.sort(key=lambda r: (-(r[6] or 0), -pop.get(r[0], 0)))
+    have = {}
+    _sp = os.path.join(LIB, "syn.json")
+    if os.path.exists(_sp):
+        with open(_sp, encoding="utf-8") as f:
+            have = json.load(f)
+    rows = [r for r in rows if str(r[0]) not in have]
     rows = rows[:limit]
     print("titles to look up:", len(rows), flush=True)
 
     out = {}
     done = 0
     t0 = time.time()
-    with ThreadPoolExecutor(max_workers=2) as ex:
+    with ThreadPoolExecutor(max_workers=5) as ex:
         for _id, title, got in ex.map(lookup, rows):
             done += 1
             if got:
@@ -212,7 +218,7 @@ def main():
             if done % 100 == 0:
                 print("%d/%d  hits=%d  %.0fs" % (done, len(rows), len(out), time.time() - t0), flush=True)
 
-    path = os.path.join(LIB, "syn_partial.json")
+    path = os.path.join(LIB, "syn.json")
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             prev = json.load(f)
