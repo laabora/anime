@@ -844,7 +844,7 @@
   function footer() {
     return `<footer class="ftr">
       <b>أنيمي بلس</b> — دليل عربي لمشاهدة الأنمي من مصادر رسمية.
-      <div class="legal">${I.shield} كل الحلقات بتتفرّج من مشغّل المصدر الرسمي نفسه (تضمين يوتيوب) أو بملفات ملك عام / Creative Commons من ويكيميديا وأرشيف الإنترنت. الموقع مش بيستضيف أي حلقة، ومش بيفك أي حماية، ومش بينزّل من يوتيوب. حقوق كل عمل لأصحابها.</div>
+      <div class="legal">${I.shield} بيانات المكتبة من anime-offline-database بترخيص ODbL 1.0 (نسخة معدّلة، متاحة تحت نفس الترخيص). كل الحلقات بتتفرّج من مشغّل المصدر الرسمي نفسه (تضمين يوتيوب) أو بملفات ملك عام / Creative Commons من ويكيميديا وأرشيف الإنترنت. الموقع مش بيستضيف أي حلقة، ومش بيفك أي حماية، ومش بينزّل من يوتيوب. حقوق كل عمل لأصحابها.</div>
     </footer>`;
   }
 
@@ -1021,7 +1021,11 @@
     LIB.loading = true;
     const hydrate = function (rows) {
       LIB.idx = rows.map(function (r) {
-        return { id: r[0], mal: r[1], romaji: r[2], en: r[3], nat: r[4], year: r[5], score: r[6], pop: r[7], eps: r[8], fmt: r[9], status: r[10], genres: r[11] ? r[11].split('|') : [], cover: r[12], sh: r[13] };
+        return {
+          id: r[0], title: r[1] || '', fmt: r[2] || 'UNKNOWN', eps: r[3] || 0, status: r[4] || 'UNKNOWN',
+          year: r[5] || 0, score: r[6] || 0, genres: r[7] ? r[7].split('|') : [],
+          cover: r[8] || '', syn: r[9] ? r[9].split('|') : []
+        };
       });
       LIB.loading = false;
       LIB.wait.splice(0).forEach(function (f) { try { f(); } catch (e) {} });
@@ -1073,7 +1077,7 @@
   }
   const LIBHAY = {};
   function libHay(x) {
-    if (!LIBHAY[x.id]) LIBHAY[x.id] = libNorm([x.romaji, x.en, x.nat, (x.genres || []).join(' '), x.year].join(' '));
+    if (!LIBHAY[x.id]) LIBHAY[x.id] = libNorm([x.title, (x.syn || []).join(' '), (x.genres || []).join(' '), x.year].join(' '));
     return LIBHAY[x.id];
   }
   function libSearch(q, n) {
@@ -1086,14 +1090,15 @@
       let hit = 0;
       for (let k = 0; k < toks.length; k++) if (hay.indexOf(toks[k]) >= 0) hit++;
       if (!hit) continue;
-      const strong = libNorm(x.romaji).indexOf(nq) === 0 || libNorm(x.en).indexOf(nq) === 0;
-      out.push({ x: x, s: (hit === toks.length ? 30 : hit * 6) + (strong ? 25 : 0) + Math.min(10, x.pop / 100000) });
+      const strong = libNorm(x.title).indexOf(nq) === 0;
+      out.push({ x: x, s: (hit === toks.length ? 30 : hit * 6) + (strong ? 25 : 0) + Math.min(6, (x.score || 0) / 2) });
     }
     out.sort(function (a, b) { return b.s - a.s; });
     return out.slice(0, n || 60).map(function (o) { return o.x; });
   }
   function curatedMatch(x) {
-    const n1 = libNorm(x.en || x.romaji), n2 = libNorm(x.romaji);
+    const n1 = libNorm(x.title || '');
+    const n2 = (x.syn || []).map(libNorm).filter(Boolean)[0] || '';
     for (let i = 0; i < TITLES.length; i++) {
       const t = TITLES[i];
       const a = libNorm(t.en), b = libNorm(t.ar);
@@ -1107,23 +1112,23 @@
       <div class="card-thumb">
         <img src="${esc(x.cover)}" alt="" loading="lazy">
         <span class="pill sub">${esc(fmtLabel(x.fmt))}</span>
-        ${x.score ? `<span class="pill gold" style="inset-inline-start:8px;inset-inline-end:auto">${(x.score / 10).toFixed(1)}</span>` : ''}
+        ${x.score ? `<span class="pill gold" style="inset-inline-start:8px;inset-inline-end:auto">${Number(x.score).toFixed(1)}</span>` : ''}
         ${w ? '<span class="pill dl">متاح للمشاهدة</span>' : ''}
       </div>
       <div class="card-body">
-        <h3 class="card-title">${esc(x.en || x.romaji || x.nat)}</h3>
+        <h3 class="card-title">${esc(x.title)}</h3>
         <div class="card-sub">${esc(x.year || '')} <span class="dot">·</span> ${x.eps ? x.eps + ' حلقة' : 'عدد الحلقات غير متاح'} <span class="dot">·</span> ${esc(stLabel(x.status))}</div>
       </div>
     </a>`;
   }
   function libSections() {
     const idx = LIB.idx || [];
-    const byPop = idx.slice().sort(function (a, b) { return b.pop - a.pop; }).slice(0, 20);
-    const byScore = idx.filter(function (x) { return x.score > 0 && x.pop > 3000; }).sort(function (a, b) { return b.score - a.score || b.pop - a.pop; }).slice(0, 20);
-    const newest = idx.filter(function (x) { return x.year >= 2024; }).sort(function (a, b) { return b.year - a.year || b.pop - a.pop; }).slice(0, 20);
-    const airing = idx.filter(function (x) { return x.status === 'RELEASING'; }).sort(function (a, b) { return b.pop - a.pop; }).slice(0, 20);
-    const done = idx.filter(function (x) { return x.status === 'FINISHED' && x.score > 70; }).sort(function (a, b) { return b.pop - a.pop; }).slice(0, 20);
-    const top100 = idx.filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score || b.pop - a.pop; }).slice(0, 100);
+    const byPop = idx.slice().sort(function (a, b) { return (b.eps || 0) - (a.eps || 0); }).slice(0, 20);
+    const byScore = idx.filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 20);
+    const newest = idx.filter(function (x) { return x.year >= 2024; }).sort(function (a, b) { return b.year - a.year; }).slice(0, 20);
+    const airing = idx.filter(function (x) { return x.status === 'ONGOING'; }).sort(function (a, b) { return b.year - a.year; }).slice(0, 20);
+    const done = idx.filter(function (x) { return x.status === 'FINISHED' && x.score >= 7; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 20);
+    const top100 = idx.filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 100);
     return { byPop: byPop, byScore: byScore, newest: newest, airing: airing, done: done, top100: top100 };
   }
   function libView(params) {
@@ -1143,7 +1148,7 @@
         body = `<div class="section-head"><h2>أفضل ١٠٠ أنمي</h2><span class="sub">حسب تقييم AniList</span></div><div class="grid">${S2.top100.map(libCard).join('')}</div>`;
       } else {
         const row = (title, list, more) => `<section class="section"><div class="section-head"><h2>${title}</h2>${more ? `<a class="more" href="${more}">الكل ${I.arrow}</a>` : ''}</div><div class="row">${list.map(libCard).join('')}</div></section>`;
-        body = row('الأكثر مشاهدة', S2.byPop, '#/lib?s=top100')
+        body = row('الأطول (عدد الحلقات)', S2.byPop, '#/lib?s=top100')
           + row('الأعلى تقييمًا', S2.byScore, '#/lib?s=top100')
           + row('أنميات جديدة', S2.newest)
           + row('مستمرة الآن', S2.airing)
@@ -1151,7 +1156,8 @@
           + `<section class="section"><div class="section-head"><h2>أفضل ١٠٠</h2><a class="more" href="#/lib?s=top100">الكل ${I.arrow}</a></div><div class="row">${S2.top100.slice(0, 20).map(libCard).join('')}</div></section>`;
       }
       render(`<div class="wrap">
-        <div class="page-head"><h1>المكتبة</h1><p>${total.toLocaleString('ar-EG')} عنوان ببيانات AniList — كل الأنواع والأفلام وOVA وONA والسبيشال. البيانات الوصفية مش دليل إن فيه مصدر مشاهدة مرخّص.</p></div>
+        <div class="page-head"><h1>المكتبة</h1><p>${total.toLocaleString('ar-EG')} عنوان — كل الأنواع والأفلام وOVA وONA والسبيشال. البيانات الوصفية مش دليل إن فيه مصدر مشاهدة مرخّص.</p>
+          <p class="langsw-note">مصدر البيانات: <a href="https://github.com/manami-project/anime-offline-database" target="_blank" rel="noopener">anime-offline-database</a> — مرخّص <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>. النسخة المعدّلة عندنا متاحة تحت نفس الترخيص.</p></div>
         <form class="search-mini" style="display:flex;min-width:0;margin-bottom:14px" id="libSearchForm">
           ${I.search}<input id="libSearchInput" type="search" value="${esc(q)}" placeholder="دوّر بالاسم الإنجليزي أو الروماجي أو الياباني…" autocomplete="off">
         </form>
@@ -1184,14 +1190,14 @@
         const html = `<div class="tp">
           <div class="tp-bg"><img src="${esc(x.cover)}" alt=""></div>
           <div class="wrap">
-            <div class="crumb"><a href="#/lib">المكتبة</a> ${I.arrow} <span>${esc(x.en || x.romaji)}</span></div>
+            <div class="crumb"><a href="#/lib">المكتبة</a> ${I.arrow} <span>${esc(x.title)}</span></div>
             <div class="tp-in">
               <div><div class="tp-poster"><img src="${esc(x.cover)}" alt=""></div></div>
               <div>
-                <h1 class="tp-title">${esc(x.en || x.romaji || x.nat)}</h1>
-                <p class="tp-en">${esc(x.romaji)}${x.nat ? ' · ' + esc(x.nat) : ''}</p>
+                <h1 class="tp-title">${esc(x.title)}</h1>
+                <p class="tp-en">${(x.syn || []).slice(0, 2).map(esc).join(' · ')}</p>
                 <div class="tp-meta">
-                  <span class="tag gold">${x.score ? (x.score / 10).toFixed(1) : 'بدون تقييم'}</span>
+                  <span class="tag gold">${x.score ? Number(x.score).toFixed(1) : 'بدون تقييم'}</span>
                   <span class="tag">${esc(x.year || 'سنة غير متاحة')}</span>
                   <span class="tag">${eps ? eps + ' حلقة' : 'عدد الحلقات غير متاح'}</span>
                   <span class="tag">${esc(fmtLabel(x.fmt))}</span>
@@ -1208,14 +1214,14 @@
                       <button class="chip" data-syntoggle="en">English (الأصل)</button>
                       <span class="langsw-note">ترجمة آلية — مش نص رسمي من الناشر</span>
                     </div>`;
-                  return `<p class="tp-syn">${det.d ? esc(det.d) : 'القصة غير متاحة في البيانات.'}${det.d ? '<br><span class="langsw-note">القصة بالإنجليزي من AniList — الترجمة العربية لسه مش متاحة للعنوان ده.</span>' : ''}</p>`;
+                  return `<p class="tp-syn">القصة غير متاحة في هذه البيانات — الداتاسيت المفتوح اللي بنستخدمه مفيهوش ملخصات، ومش هنخترعها.</p>`;
                 })()}
                 <div class="tp-actions">
                   ${w ? `<a class="btn btn-primary" href="#/t/${esc(w.id)}">${I.play}<span>شاهد في الكتالوج (${esc(w.ar)})</span></a>`
                       : `<span class="btn btn-ghost" style="opacity:.6;cursor:default">${I.info}<span>مفيش مصدر مشاهدة مرخّص متاح</span></span>`}
                   <a class="btn btn-ghost" href="#/lib?q=${encodeURIComponent(x.romaji || x.en)}">${I.search}<span>بحث بالمكتبة</span></a>
                 </div>
-                <div class="src-card">${I.shield}<div><b>مصدر البيانات:</b> AniList (بيانات وصفية) — التقييم والسنة وعدد الحلقات منها. البيانات دي مش دليل على وجود نسخة مرخّصة تتفرج عليها.
+                <div class="src-card">${I.shield}<div><b>مصدر البيانات:</b> anime-offline-database (ترخيص ODbL 1.0) — الاسم والتصنيفات والسنة وعدد الحلقات والتقييم والصورة. البيانات دي مش دليل على وجود نسخة مرخّصة تتفرج عليها.
                 ${w ? '' : ' العنوان ده مفهرس بس، ومفيش له مصدر بث مرخّص عندنا، فمفيش زرار مشاهدة.'}</div></div>
               </div>
             </div>
@@ -1338,7 +1344,10 @@
     if (seg[0] === 'notices') return noticesView();
     if (seg[0] === 'offline') return offlineView();
     if (seg[0] === 't' && seg[1]) return titleView(seg[1]);
-    if (seg[0] === 'lib') return libView(params);
+    if (seg[0] === 'lib') {
+      if (!window.LIBRARY_INDEX || !window.LIBRARY_INDEX.length) return home();
+      return libView(params);
+    }
     if (seg[0] === 'a' && seg[1]) {
       if (seg[2] === 'ep' && seg[3]) return libEpisodeView(seg[1], seg[3]);
       return libTitleView(seg[1]);
@@ -1487,6 +1496,9 @@
     const h = $('.hdr'); if (h) h.classList.toggle('is-stuck', window.scrollY > 8);
   }, { passive: true });
   function boot() {
+    if (!window.LIBRARY_INDEX || !window.LIBRARY_INDEX.length) {
+      document.querySelectorAll('[data-nav="/lib"]').forEach(function (a) { a.style.display = 'none'; });
+    }
     paintLaterBadge(); paintBell(); checkNewEpisodes(); initTypeahead(); route();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
