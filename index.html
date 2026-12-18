@@ -1488,7 +1488,7 @@ window.AR_SYN={"16498":"قبل مئات السنين كادت البشرية ت�
     const l = letterOf(x.title);
     return `<a class="card" href="#/a/${l}/${x.id}">
       <div class="card-thumb">
-        <img src="${esc(x.thumb || x.cover)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(x.cover)}'">
+        <img src="${esc(x.cover || x.thumb)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(x.thumb)}'">
         <span class="pill sub">${esc(fmtLabel(x.fmt))}</span>
         ${x.score ? `<span class="pill gold" style="inset-inline-start:8px;inset-inline-end:auto">${libScore(x)}</span>` : ''}
         ${w ? '<span class="pill dl">متاح للمشاهدة</span>' : ''}
