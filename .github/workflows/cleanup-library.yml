@@ -1,0 +1,31 @@
+name: cleanup-library
+
+# One-off: remove the AniList-derived library mirror from the repo.
+# AniList terms prohibit mass collection and using the API as data storage,
+# so those committed files must not stay published. Code and pipeline stay.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Remove AniList-derived data files
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          rm -f library/index.json library/details.json library/episodes.json library/jikan_probe.json
+          rm -f library/s*.json
+          git add -A library
+          if git diff --cached --quiet; then
+            echo "nothing to remove"
+          else
+            git commit -m "chore: remove AniList-derived library mirror (terms compliance)"
+            git push
+          fi
