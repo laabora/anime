@@ -1012,107 +1012,103 @@
   }
 
 
-  /* ================= مكتبة AniList الكبيرة (بيانات وصفية فقط) ================= */
-  const LIB = { idx: null, loading: false, err: '', shards: {}, wait: [] };
-  function libLoad(cb) {
-    if (LIB.idx) return cb();
-    LIB.wait.push(cb);
-    if (LIB.loading) return;
-    LIB.loading = true;
-    const hydrate = function (rows) {
-      LIB.idx = rows.map(function (r) {
-        return {
-          id: r[0], title: r[1] || '', fmt: r[2] || 'UNKNOWN', eps: r[3] || 0, status: r[4] || 'UNKNOWN',
-          year: r[5] || 0, score: r[6] || 0, genres: r[7] ? r[7].split('|') : [],
-          cover: r[8] || '', syn: r[9] ? r[9].split('|') : []
-        };
-      });
-      LIB.loading = false;
-      LIB.wait.splice(0).forEach(function (f) { try { f(); } catch (e) {} });
+  /* ================= المكتبة (فهرس مُجزّأ من داتاسيت ODbL) ================= */
+  const LIB = { sec: null, shards: {}, loadingSec: false, wait: [] };
+  const LIBSRC = 'anime-offline-database (ODbL 1.0)';
+
+  function rowObj(r) {
+    return {
+      id: r[0], title: r[1] || '', fmt: r[2] || 'UNKNOWN', eps: r[3] || 0,
+      status: r[4] || 'UNKNOWN', year: r[5] || 0, score: r[6] || 0,
+      genres: r[7] ? r[7].split('|') : [], cover: r[8] || r[9] || '', thumb: r[9] || r[8] || '',
+      syn: r[10] ? r[10].split('|') : []
     };
-    if (window.LIBRARY_INDEX && window.LIBRARY_INDEX.length) { hydrate(window.LIBRARY_INDEX); return; }
-    fetch('library/index.json').then(function (r) {
+  }
+  function letterOf(title) {
+    const t = libNorm(title || '');
+    if (!t) return '_other';
+    const c = t[0];
+    return (c >= 'a' && c <= 'z') ? c : '_other';
+  }
+  function libShard(letter, cb) {
+    if (LIB.shards[letter]) return cb(LIB.shards[letter]);
+    fetch('library/' + letter + '.json').then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
-    }).then(hydrate).catch(function (e) {
-      LIB.loading = false; LIB.err = String(e && e.message || e);
-      LIB.wait.splice(0).forEach(function (f) { try { f(); } catch (x) {} });
-    });
-  }
-  const LIBEPS = { data: null, loading: false, wait: [] };
-  function libEps(cb) {
-    if (LIBEPS.data) return cb(LIBEPS.data);
-    LIBEPS.wait.push(cb);
-    if (LIBEPS.loading) return;
-    LIBEPS.loading = true;
-    fetch('library/episodes.json').then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
-      LIBEPS.data = d || {}; LIBEPS.loading = false;
-      LIBEPS.wait.splice(0).forEach(function (f) { try { f(LIBEPS.data); } catch (e) {} });
+    }).then(function (rows) {
+      LIB.shards[letter] = rows.map(rowObj);
+      cb(LIB.shards[letter]);
     }).catch(function () {
-      LIBEPS.data = {}; LIBEPS.loading = false;
-      LIBEPS.wait.splice(0).forEach(function (f) { try { f(LIBEPS.data); } catch (e) {} });
+      if (LIB.full) {
+        LIB.shards[letter] = LIB.full.filter(function (x) { return letterOf(x.title) === letter; });
+        return cb(LIB.shards[letter]);
+      }
+      LIB.shards[letter] = []; cb([]);
     });
   }
-  function epNoFromTitle(t) {
-    const m = String(t || '').match(/episode\s*(\d+)/i) || String(t || '').match(/^\s*(\d+)\s*[-–]/);
-    return m ? parseInt(m[1], 10) : 0;
+  function libSyn(cb) {
+    if (LIB.syn) return cb(LIB.syn);
+    LIB.synWait = LIB.synWait || [];
+    LIB.synWait.push(cb);
+    if (LIB.synLoading) return;
+    LIB.synLoading = true;
+    const done = function (d) {
+      LIB.syn = d || {}; LIB.synLoading = false;
+      LIB.synWait.splice(0).forEach(function (f) { try { f(LIB.syn); } catch (e) {} });
+    };
+    fetch('library/syn.json').then(function (r) { if (!r.ok) throw new Error('no syn'); return r.json(); }).then(done).catch(function () { done({}); });
   }
-  function libGet(id, cb) {
-    id = String(id);
-    if (LIB.shards[id]) return cb(LIB.shards[id]);
-    if (window.LIBRARY_DETAILS && window.LIBRARY_DETAILS[id]) return cb(window.LIBRARY_DETAILS[id]);
-    const row = (LIB.idx || []).filter(function (x) { return String(x.id) === id; })[0];
-    if (!row) return cb(null);
-    fetch('library/s' + row.sh + '.json').then(function (r) { return r.json(); }).then(function (obj) {
-      Object.keys(obj).forEach(function (k) { LIB.shards[k] = obj[k]; });
-      cb(obj[id] || null);
-    }).catch(function () { cb(null); });
+  function libSec(cb) {
+    if (LIB.sec) return cb(LIB.sec);
+    LIB.wait.push(cb);
+    if (LIB.loadingSec) return;
+    LIB.loadingSec = true;
+    const done = function (d) {
+      LIB.sec = d; LIB.loadingSec = false;
+      LIB.wait.splice(0).forEach(function (f) { try { f(d); } catch (e) {} });
+    };
+    fetch('library/sec.json').then(function (r) { if (!r.ok) throw new Error('no sec'); return r.json(); }).then(done).catch(function () {
+      fetch('library/index.json').then(function (r) { return r.json(); }).then(function (rows) {
+        LIB.full = rows.map(rowObj);
+        const rated = LIB.full.filter(function (x) { return x.score > 0 && x.status !== 'UPCOMING'; }).sort(function (a, b) { return b.score - a.score; });
+        const slim = function (x) { return [x.id, x.title, x.fmt, x.eps, x.status, x.year, x.score, (x.genres || []).join('|'), x.cover, x.thumb, (x.syn || []).join('|')]; };
+        done({
+          total: LIB.full.length,
+          top_rated: rated.slice(0, 20).map(slim),
+          longest: LIB.full.slice().sort(function (a, b) { return (b.eps || 0) - (a.eps || 0); }).slice(0, 20).map(slim),
+          newest: LIB.full.filter(function (x) { return x.year >= 2024; }).sort(function (a, b) { return b.year - a.year; }).slice(0, 20).map(slim),
+          ongoing: LIB.full.filter(function (x) { return x.status === 'ONGOING'; }).slice(0, 20).map(slim),
+          finished: LIB.full.filter(function (x) { return x.status === 'FINISHED' && x.score >= 7; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 20).map(slim),
+          top100: rated.slice(0, 100).map(slim)
+        });
+      }).catch(function () { done({ total: 0 }); });
+    });
   }
-  const FMT = { TV: 'مسلسل', TV_SHORT: 'مسلسل قصير', MOVIE: 'فيلم', SPECIAL: 'حلقة خاصة', OVA: 'OVA', ONA: 'ONA', MUSIC: 'موسيقى', MANGA: 'مانغا' };
-  const ST = { RELEASING: 'مستمر', FINISHED: 'مكتمل', NOT_YET_RELEASED: 'لسه ما نزلش', CANCELLED: 'متوقف', HIATUS: 'متوقف مؤقتًا' };
+  const FMT = { TV: 'مسلسل', TV_SHORT: 'مسلسل قصير', MOVIE: 'فيلم', SPECIAL: 'حلقة خاصة', OVA: 'OVA', ONA: 'ONA', MUSIC: 'موسيقى' };
+  const ST = { ONGOING: 'مستمر', FINISHED: 'مكتمل', UPCOMING: 'لسه ما نزلش', UNKNOWN: 'غير معروف' };
   const fmtLabel = f => FMT[f] || f || 'غير متاح';
   const stLabel = x => ST[x] || x || 'غير متاح';
   function libNorm(x) {
     return String(x || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   }
-  const LIBHAY = {};
-  function libHay(x) {
-    if (!LIBHAY[x.id]) LIBHAY[x.id] = libNorm([x.title, (x.syn || []).join(' '), (x.genres || []).join(' '), x.year].join(' '));
-    return LIBHAY[x.id];
-  }
-  function libSearch(q, n) {
-    const nq = libNorm(q);
-    if (!nq) return [];
-    const toks = nq.split(' ').filter(Boolean);
-    const out = [];
-    for (let i = 0; i < LIB.idx.length; i++) {
-      const x = LIB.idx[i], hay = libHay(x);
-      let hit = 0;
-      for (let k = 0; k < toks.length; k++) if (hay.indexOf(toks[k]) >= 0) hit++;
-      if (!hit) continue;
-      const strong = libNorm(x.title).indexOf(nq) === 0;
-      out.push({ x: x, s: (hit === toks.length ? 30 : hit * 6) + (strong ? 25 : 0) + Math.min(6, (x.score || 0) / 2) });
-    }
-    out.sort(function (a, b) { return b.s - a.s; });
-    return out.slice(0, n || 60).map(function (o) { return o.x; });
-  }
+  function libScore(x) { return x.score ? Number(x.score).toFixed(1) : ''; }
   function curatedMatch(x) {
     const n1 = libNorm(x.title || '');
-    const n2 = (x.syn || []).map(libNorm).filter(Boolean)[0] || '';
     for (let i = 0; i < TITLES.length; i++) {
       const t = TITLES[i];
       const a = libNorm(t.en), b = libNorm(t.ar);
-      if ((a && (a === n1 || a === n2)) || (b && b === n1)) return t;
+      if ((a && a === n1) || (b && b === n1)) return t;
     }
     return null;
   }
   function libCard(x) {
     const w = curatedMatch(x);
-    return `<a class="card" href="#/a/${x.id}">
+    const l = letterOf(x.title);
+    return `<a class="card" href="#/a/${l}/${x.id}">
       <div class="card-thumb">
-        <img src="${esc(x.cover)}" alt="" loading="lazy">
+        <img src="${esc(x.cover || x.thumb)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(x.thumb)}'">
         <span class="pill sub">${esc(fmtLabel(x.fmt))}</span>
-        ${x.score ? `<span class="pill gold" style="inset-inline-start:8px;inset-inline-end:auto">${Number(x.score).toFixed(1)}</span>` : ''}
+        ${x.score ? `<span class="pill gold" style="inset-inline-start:8px;inset-inline-end:auto">${libScore(x)}</span>` : ''}
         ${w ? '<span class="pill dl">متاح للمشاهدة</span>' : ''}
       </div>
       <div class="card-body">
@@ -1121,184 +1117,150 @@
       </div>
     </a>`;
   }
-  function libSections() {
-    const idx = LIB.idx || [];
-    const byPop = idx.slice().sort(function (a, b) { return (b.eps || 0) - (a.eps || 0); }).slice(0, 20);
-    const byScore = idx.filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 20);
-    const newest = idx.filter(function (x) { return x.year >= 2024; }).sort(function (a, b) { return b.year - a.year; }).slice(0, 20);
-    const airing = idx.filter(function (x) { return x.status === 'ONGOING'; }).sort(function (a, b) { return b.year - a.year; }).slice(0, 20);
-    const done = idx.filter(function (x) { return x.status === 'FINISHED' && x.score >= 7; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 20);
-    const top100 = idx.filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 100);
-    return { byPop: byPop, byScore: byScore, newest: newest, airing: airing, done: done, top100: top100 };
+  function libAttribution() {
+    return `<p class="langsw-note">مصدر البيانات: <a href="https://github.com/manami-project/anime-offline-database" target="_blank" rel="noopener">anime-offline-database</a> — مرخّص <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>. النسخة المعدّلة عندنا متاحة تحت نفس الترخيص.</p>`;
   }
   function libView(params) {
     const q = (params.get('q') || '').trim();
     const sec = params.get('s') || '';
-    libLoad(function () {
-      if (LIB.err) { render(`<div class="wrap">${emptyHTML('المكتبة مش متاحة دلوقتي', 'مش قادر أحمّل فهرس المكتبة: ' + esc(LIB.err))}${footer()}</div>`); return; }
-      const total = LIB.idx.length;
-      const S2 = libSections();
-      let body = '';
+    libSec(function (S2) {
+      const total = S2.total || 0;
+      const row = (title, list, more) => list && list.length
+        ? `<section class="section"><div class="section-head"><h2>${title}</h2>${more ? `<a class="more" href="${more}">الكل ${I.arrow}</a>` : ''}</div><div class="row">${list.map(r => libCard(rowObj(r))).join('')}</div></section>`
+        : '';
+      const head = `<div class="page-head"><h1>المكتبة</h1><p>${total.toLocaleString('ar-EG')} عنوان — كل الأنواع والأفلام وOVA وONA والسبيشال. البيانات الوصفية مش دليل إن فيه مصدر مشاهدة مرخّص.</p>${libAttribution()}</div>`;
+      const searchBox = `<form class="search-mini" style="display:flex;min-width:0;margin-bottom:14px" id="libSearchForm">
+        ${I.search}<input id="libSearchInput" type="search" value="${esc(q)}" placeholder="دوّر بالاسم الإنجليزي أو الياباني أو الروماجي…" autocomplete="off"></form>`;
+      const chips = `<div class="chips" style="margin-bottom:8px">
+        <a class="chip ${!sec && !q ? 'on' : ''}" href="#/lib">الرئيسية</a>
+        <a class="chip ${sec === 'top100' ? 'on' : ''}" href="#/lib?s=top100">أفضل ١٠٠</a>
+        <a class="chip" href="#/browse">الكتالوج المتاح للمشاهدة</a></div>`;
       if (q) {
-        const hits = libSearch(q, 120);
-        body = hits.length
-          ? `<div class="section-head"><h2>${hits.length} نتيجة في المكتبة</h2><span class="sub">من ${total.toLocaleString('ar-EG')} عنوان</span></div><div class="grid">${hits.map(libCard).join('')}</div>`
-          : notFoundHTML(q);
-      } else if (sec === 'top100') {
-        body = `<div class="section-head"><h2>أفضل ١٠٠ أنمي</h2><span class="sub">حسب تقييم AniList</span></div><div class="grid">${S2.top100.map(libCard).join('')}</div>`;
-      } else {
-        const row = (title, list, more) => `<section class="section"><div class="section-head"><h2>${title}</h2>${more ? `<a class="more" href="${more}">الكل ${I.arrow}</a>` : ''}</div><div class="row">${list.map(libCard).join('')}</div></section>`;
-        body = row('الأطول (عدد الحلقات)', S2.byPop, '#/lib?s=top100')
-          + row('الأعلى تقييمًا', S2.byScore, '#/lib?s=top100')
-          + row('أنميات جديدة', S2.newest)
-          + row('مستمرة الآن', S2.airing)
-          + row('مكتملة وتقييمها عالي', S2.done)
-          + `<section class="section"><div class="section-head"><h2>أفضل ١٠٠</h2><a class="more" href="#/lib?s=top100">الكل ${I.arrow}</a></div><div class="row">${S2.top100.slice(0, 20).map(libCard).join('')}</div></section>`;
-      }
-      render(`<div class="wrap">
-        <div class="page-head"><h1>المكتبة</h1><p>${total.toLocaleString('ar-EG')} عنوان — كل الأنواع والأفلام وOVA وONA والسبيشال. البيانات الوصفية مش دليل إن فيه مصدر مشاهدة مرخّص.</p>
-          <p class="langsw-note">مصدر البيانات: <a href="https://github.com/manami-project/anime-offline-database" target="_blank" rel="noopener">anime-offline-database</a> — مرخّص <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>. النسخة المعدّلة عندنا متاحة تحت نفس الترخيص.</p></div>
-        <form class="search-mini" style="display:flex;min-width:0;margin-bottom:14px" id="libSearchForm">
-          ${I.search}<input id="libSearchInput" type="search" value="${esc(q)}" placeholder="دوّر بالاسم الإنجليزي أو الروماجي أو الياباني…" autocomplete="off">
-        </form>
-        <div class="chips" style="margin-bottom:8px">
-          <a class="chip ${!sec && !q ? 'on' : ''}" href="#/lib">الرئيسية</a>
-          <a class="chip ${sec === 'top100' ? 'on' : ''}" href="#/lib?s=top100">أفضل ١٠٠</a>
-          <a class="chip" href="#/browse">الكتالوج المتاح للمشاهدة</a>
-        </div>
-        ${body}
-        ${footer()}
-      </div>`);
-      const f = $('#libSearchForm'), inp = $('#libSearchInput');
-      if (f) {
-        f.addEventListener('submit', function (e) { e.preventDefault(); location.hash = '#/lib?q=' + encodeURIComponent(inp.value.trim()); });
-        inp.addEventListener('input', function () { clearTimeout(inp._t); inp._t = setTimeout(function () { location.hash = '#/lib?q=' + encodeURIComponent(inp.value.trim()); }, 400); });
-      }
-    });
-  }
-  function libTitleView(id) {
-    libLoad(function () {
-      const x = (LIB.idx || []).filter(function (r) { return String(r.id) === String(id); })[0];
-      if (!x) { location.hash = '#/lib'; return; }
-      libGet(id, function (det) {
-        det = det || { d: '', s: [], r: [], sea: '', dur: 0, fav: 0, syn: [], next: null };
-        const w = curatedMatch(x);
-        const eps = x.eps || 0;
-        const seasons = (det.r || []).filter(function (r) { return ['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'ALTERNATIVE', 'SPIN_OFF'].indexOf(r[0]) >= 0; })
-          .sort(function (a, b) { return (a[4] || 0) - (b[4] || 0); });
-        const epRows = eps ? Array.from({ length: eps }, function (_, i) { return i + 1; }) : [];
-        const html = `<div class="tp">
-          <div class="tp-bg"><img src="${esc(x.cover)}" alt=""></div>
-          <div class="wrap">
-            <div class="crumb"><a href="#/lib">المكتبة</a> ${I.arrow} <span>${esc(x.title)}</span></div>
-            <div class="tp-in">
-              <div><div class="tp-poster"><img src="${esc(x.cover)}" alt=""></div></div>
-              <div>
-                <h1 class="tp-title">${esc(x.title)}</h1>
-                <p class="tp-en">${(x.syn || []).slice(0, 2).map(esc).join(' · ')}</p>
-                <div class="tp-meta">
-                  <span class="tag gold">${x.score ? Number(x.score).toFixed(1) : 'بدون تقييم'}</span>
-                  <span class="tag">${esc(x.year || 'سنة غير متاحة')}</span>
-                  <span class="tag">${eps ? eps + ' حلقة' : 'عدد الحلقات غير متاح'}</span>
-                  <span class="tag">${esc(fmtLabel(x.fmt))}</span>
-                  <span class="tag">${esc(stLabel(x.status))}</span>
-                  ${(x.genres || []).slice(0, 5).map(function (g) { return `<span class="tag">${esc(g)}</span>`; }).join('')}
-                </div>
-                ${det.s && det.s.length ? `<div class="tagrow">${det.s.map(function (n) { return `<span class="tag chip-tag">${esc(n)}</span>`; }).join('')}</div>` : ''}
-                ${(function () {
-                  const arS = (window.AR_SYN || {})[String(x.id)];
-                  if (arS) return `<p class="tp-syn" id="synAr">${esc(arS)}</p>
-                    <p class="tp-syn" id="synEn" hidden style="opacity:.75">${esc(det.d || '')}</p>
-                    <div class="chips" style="margin:8px 0 2px">
-                      <button class="chip on" data-syntoggle="ar">العربي</button>
-                      <button class="chip" data-syntoggle="en">English (الأصل)</button>
-                      <span class="langsw-note">ترجمة آلية — مش نص رسمي من الناشر</span>
-                    </div>`;
-                  return `<p class="tp-syn">القصة غير متاحة في هذه البيانات — الداتاسيت المفتوح اللي بنستخدمه مفيهوش ملخصات، ومش هنخترعها.</p>`;
-                })()}
-                <div class="tp-actions">
-                  ${w ? `<a class="btn btn-primary" href="#/t/${esc(w.id)}">${I.play}<span>شاهد في الكتالوج (${esc(w.ar)})</span></a>`
-                      : `<span class="btn btn-ghost" style="opacity:.6;cursor:default">${I.info}<span>مفيش مصدر مشاهدة مرخّص متاح</span></span>`}
-                  <a class="btn btn-ghost" href="#/lib?q=${encodeURIComponent(x.romaji || x.en)}">${I.search}<span>بحث بالمكتبة</span></a>
-                </div>
-                <div class="src-card">${I.shield}<div><b>مصدر البيانات:</b> anime-offline-database (ترخيص ODbL 1.0) — الاسم والتصنيفات والسنة وعدد الحلقات والتقييم والصورة. البيانات دي مش دليل على وجود نسخة مرخّصة تتفرج عليها.
-                ${w ? '' : ' العنوان ده مفهرس بس، ومفيش له مصدر بث مرخّص عندنا، فمفيش زرار مشاهدة.'}</div></div>
-              </div>
-            </div>
-            ${seasons.length ? `<section class="section"><div class="section-head"><h2>المواسم والأجزاء المرتبطة</h2><span class="sub">من علاقات AniList</span></div>
-              <div class="eps">${seasons.map(function (r) { return `<div class="ep"><span class="ep-num">${esc(fmtLabel(r[3]))}</span>
-                <div class="ep-main"><div class="ep-t">${esc(r[2] || 'بدون عنوان')}</div><div class="ep-d">${esc(r[4] || 'سنة غير متاحة')} · ${r[5] ? r[5] + ' حلقة' : 'عدد الحلقات غير متاح'} · ${esc(String(r[0]))}</div></div>
-                <div class="ep-side"><a class="mini" href="#/a/${r[1]}">${I.next}</a></div></div>`; }).join('')}</div></section>` : ''}
-            <section class="section"><div class="section-head"><h2>الحلقات</h2><span class="sub">${eps ? eps + ' حلقة (أرقام من AniList)' : 'عدد الحلقات غير متاح'}</span></div>
-              ${eps ? `<div id="epBox"><div class="src-card" style="margin-bottom:12px">${I.info}<div>عناوين الحلقات وتواريخ نزولها <b>غير متاحة</b> لحد ما بيانات الحلقات تتوفر. الأرقام من AniList (${eps} حلقة)، وكل حلقة لها صفحتها.</div></div>
-                <div class="chips ep-chips">${epRows.map(function (n) { return `<a class="chip" href="#/a/${x.id}/ep/${n}">${n}</a>`; }).join('')}</div></div>`
-                : `<div class="empty"><div class="ico">${I.film}</div><h3>عدد الحلقات غير متاح</h3><p>AniList ماعندهاش عدد حلقات للعنوان ده — مش هنخترع رقم.</p></div>`}
-            </section>
-            ${footer()}
-          </div>
-        </div>`;
-        render(html);
-        libEps(function (data) {
-          const rec = data[String(x.id)];
-          const box = document.getElementById('epBox');
-          if (!rec || !rec.se || !rec.se.length || !box) return;
-          const list = rec.se.map(function (e, i) {
-            const n = epNoFromTitle(e.t) || (i + 1);
-            return { n: n, e: e };
-          });
-          const sites = Array.from(new Set(list.map(function (o) { return o.e.s; }).filter(Boolean)));
-          box.innerHTML = `<div class="src-card" style="margin-bottom:12px">${I.shield}<div>عناوين ${list.length} حلقة من بيانات AniList${sites.length ? ' (المنصات: ' + esc(sites.join(' · ')) + ')' : ''}. دي <b>بيانات وصفية</b> — مش تأكيد إن الحلقة تتفرج جوه التطبيق.</div></div>
-            <div class="eps lib-eps">${list.map(function (o) { return `<div class="ep lib-ep">
-              <div class="ep-main"><div class="ep-t">${esc(o.e.t.replace(/^Episode\s*\d+\s*[-–]?\s*/i, ''))}</div>
-              <div class="ep-d">الحلقة ${o.n}${o.e.s ? ' · ' + esc(o.e.s) : ''}</div>
-              <div class="ep-d ep-note">مش متاحة للتشغيل</div></div>
-              ${o.e.th ? `<img class="ep-th" src="${esc(o.e.th)}" alt="" loading="lazy">` : '<span class="ep-th ep-th-ph"></span>'}
-              <div class="ep-side">
-                <a class="mini" href="#/a/${x.id}/ep/${o.n}" aria-label="تفاصيل الحلقة ${o.n}">${I.info}</a>
-                ${o.e.u ? `<a class="mini" href="${esc(o.e.u)}" target="_blank" rel="noopener" aria-label="افتح على المنصة">${I.share}</a>` : ''}
-              </div>
-            </div>`; }).join('')}</div>`;
+        const letter = letterOf(q);
+        render(`<div class="wrap">${head}${searchBox}${chips}<div id="libResults"><div class="empty"><div class="ico">${I.search}</div><h3>بندوّر…</h3><p>جاري تحميل حزمة الحرف «${esc(letter)}».</p></div></div>${footer()}</div>`);
+        bindLibSearch();
+        libShard(letter, function (rows) {
+          const nq = libNorm(q);
+          const toks = nq.split(' ').filter(Boolean);
+          const hits = rows.filter(function (x) {
+            const hay = libNorm([x.title, (x.syn || []).join(' '), (x.genres || []).join(' ')].join(' '));
+            return toks.every(function (t) { return hay.indexOf(t) >= 0; });
+          }).sort(function (a, b) { return (b.score || 0) - (a.score || 0); }).slice(0, 120);
+          const box = document.getElementById('libResults');
+          if (!box) return;
+          box.innerHTML = hits.length
+            ? `<div class="section-head"><h2>${hits.length} نتيجة</h2><span class="sub">في حزمة الحرف «${esc(letter)}»</span></div><div class="grid">${hits.map(libCard).join('')}</div>`
+            : notFoundHTML(q);
         });
-      });
+        return;
+      }
+      if (sec === 'top100') {
+        render(`<div class="wrap">${head}${searchBox}${chips}<div class="section-head"><h2>أفضل ١٠٠</h2><span class="sub">حسب التقييم في المصدر</span></div><div class="grid">${(S2.top100 || []).map(r => libCard(rowObj(r))).join('')}</div>${footer()}</div>`);
+        bindLibSearch();
+        return;
+      }
+      render(`<div class="wrap">${head}${searchBox}${chips}
+        ${row('الأعلى تقييمًا', S2.top_rated, '#/lib?s=top100')}
+        ${row('الأطول (عدد الحلقات)', S2.longest)}
+        ${row('أنميات جديدة', S2.newest)}
+        ${row('مستمرة الآن', S2.ongoing)}
+        ${row('مكتملة وتقييمها عالي', S2.finished)}
+        ${row('أفضل ١٠٠', (S2.top100 || []).slice(0, 20), '#/lib?s=top100')}
+        ${footer()}</div>`);
+      bindLibSearch();
     });
   }
-  function libEpisodeView(id, n) {
-    libLoad(function () {
-      const x = (LIB.idx || []).filter(function (r) { return String(r.id) === String(id); })[0];
+  function bindLibSearch() {
+    const f = $('#libSearchForm'), inp = $('#libSearchInput');
+    if (!f || !inp) return;
+    f.addEventListener('submit', function (e) { e.preventDefault(); location.hash = '#/lib?q=' + encodeURIComponent(inp.value.trim()); });
+    inp.addEventListener('input', function () { clearTimeout(inp._t); inp._t = setTimeout(function () { location.hash = '#/lib?q=' + encodeURIComponent(inp.value.trim()); }, 450); });
+  }
+  function libTitleView(id, letter) {
+    const show = function (x) {
+      if (!x) {
+        render(`<div class="wrap">${emptyHTML('العنوان مش موجود', 'الحزمة مش محمّلة أو العنوان اتشال من المصدر.')}<a class="btn btn-ghost" href="#/lib">رجوع للمكتبة</a>${footer()}</div>`);
+        return;
+      }
+      const w = curatedMatch(x);
+      const eps = x.eps || 0;
+      const html = `<div class="tp">
+        <div class="tp-bg"><img src="${esc(x.cover)}" alt=""></div>
+        <div class="wrap">
+          <div class="crumb"><a href="#/lib">المكتبة</a> ${I.arrow} <span>${esc(x.title)}</span></div>
+          <div class="tp-in">
+            <div><div class="tp-poster"><img src="${esc(x.cover)}" alt=""></div></div>
+            <div>
+              <h1 class="tp-title">${esc(x.title)}</h1>
+              <p class="tp-en">${(x.syn || []).slice(0, 2).map(esc).join(' · ')}</p>
+              <div class="tp-meta">
+                <span class="tag gold">${x.score ? libScore(x) : 'بدون تقييم'}</span>
+                <span class="tag">${esc(x.year || 'سنة غير متاحة')}</span>
+                <span class="tag">${eps ? eps + ' حلقة' : 'عدد الحلقات غير متاح'}</span>
+                <span class="tag">${esc(fmtLabel(x.fmt))}</span>
+                <span class="tag">${esc(stLabel(x.status))}</span>
+                ${(x.genres || []).slice(0, 5).map(function (g) { return `<span class="tag">${esc(g)}</span>`; }).join('')}
+              </div>
+              <div id="tpSyn"><p class="tp-syn">بنجهّز القصة…</p></div>
+              <div class="tp-actions">
+                ${w ? `<a class="btn btn-primary" href="#/t/${esc(w.id)}">${I.play}<span>شاهد في الكتالوج (${esc(w.ar)})</span></a>`
+                    : `<span class="btn btn-ghost" style="opacity:.6;cursor:default">${I.info}<span>مفيش مصدر مشاهدة مرخّص متاح</span></span>`}
+                <a class="btn btn-ghost" href="#/lib?q=${encodeURIComponent(x.title)}">${I.search}<span>بحث بالمكتبة</span></a>
+              </div>
+              <div class="src-card">${I.shield}<div><b>مصدر البيانات:</b> ${LIBSRC} — الاسم والتصنيفات والسنة وعدد الحلقات والتقييم والصورة. البيانات دي مش دليل على وجود نسخة مرخّصة تتفرج عليها.${w ? '' : ' العنوان ده مفهرس بس، ومفيش له مصدر بث مرخّص عندنا، فمفيش زرار مشاهدة.'}</div></div>
+            </div>
+          </div>
+          <section class="section"><div class="section-head"><h2>الحلقات</h2><span class="sub">${eps ? eps + ' حلقة (أرقام من المصدر)' : 'عدد الحلقات غير متاح'}</span></div>
+            ${eps ? `<div class="src-card" style="margin-bottom:12px">${I.info}<div>عناوين الحلقات وتواريخ نزولها <b>غير متاحة</b> في هذه البيانات. كل حلقة لها صفحتها بأرقامها.</div></div>
+              <div class="chips ep-chips">${Array.from({ length: eps }, function (_, i) { return i + 1; }).map(function (n) { return `<a class="chip" href="#/a/${letter}/${x.id}/ep/${n}">${n}</a>`; }).join('')}</div>`
+              : `<div class="empty"><div class="ico">${I.film}</div><h3>عدد الحلقات غير متاح</h3><p>المصدر ماعندهوش عدد حلقات للعنوان ده — مش هنخترع رقم.</p></div>`}
+          </section>
+          ${footer()}
+        </div></div>`;
+      render(html);
+      libSyn(function (S) {
+        const box = document.getElementById('tpSyn');
+        if (!box) return;
+        const e = S[String(x.id)];
+        if (e && e[0]) {
+          const langName = e[1] === 'ar' ? 'ويكيبيديا العربية' : 'ويكيبيديا الإنجليزية';
+          const art = (e[2] || '').split('/wiki/')[1] ? decodeURIComponent((e[2] || '').split('/wiki/')[1]).replace(/_/g, ' ') : '';
+          box.innerHTML = `<p class="tp-syn">${esc(e[0])}</p>
+            <p class="langsw-note">النص مقتبس حرفيًا من <a href="${esc(e[2])}" target="_blank" rel="noopener">${langName}</a>${art ? ' — المقالة: «' + esc(art) + '»' : ''} — الترخيص <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" target="_blank" rel="noopener">CC BY-SA 4.0</a>. مش نص من تأليفنا.</p>`;
+        } else {
+          box.innerHTML = `<p class="tp-syn">القصة غير متاحة — مفيش مقال ويكيبيديا مطابق للعنوان ده، ومش هنخترع قصة.</p>`;
+        }
+      });
+    };
+    if (letter) libShard(letter, function (rows) { show(rows.filter(function (x) { return String(x.id) === String(id); })[0]); });
+    else libSec(function () {
+      const all = (LIB.sec && LIB.sec.top100) || [];
+      show(all.map(rowObj).filter(function (x) { return String(x.id) === String(id); })[0]);
+    });
+  }
+  function libEpisodeView(id, letter, n) {
+    const num = parseInt(n, 10) || 1;
+    const draw = function (x) {
       if (!x) { location.hash = '#/lib'; return; }
-      const num = parseInt(n, 10) || 1;
       const total = x.eps || 0;
       const w = curatedMatch(x);
-      const prev = num > 1 ? `#/a/${x.id}/ep/${num - 1}` : '';
-      const next = total && num < total ? `#/a/${x.id}/ep/${num + 1}` : '';
+      const prev = num > 1 ? `#/a/${letter}/${x.id}/ep/${num - 1}` : '';
+      const next = total && num < total ? `#/a/${letter}/${x.id}/ep/${num + 1}` : '';
       render(`<div class="wrap watch">
-        <div class="crumb"><a href="#/a/${x.id}">${I.arrow} ${esc(x.en || x.romaji)}</a></div>
-        <div class="page-head"><h1>الحلقة ${num}${total ? ' من ' + total : ''}</h1>
-          <p>${esc(x.en || x.romaji)} · ${esc(fmtLabel(x.fmt))} · ${esc(x.year || '')}</p></div>
-        <div id="epDetail">${''}</div>
-        <div class="src-card">${I.info}<div><b>الحلقة دي مش متاحة للمشاهدة جوه التطبيق.</b> عندنا بيانات العنوان من AniList، ومفيش مصدر بث مرخّص بيسمح بالتضمين للحلقة دي، فمش بنعرضها كأنها متاحة.</div></div>
+        <div class="crumb"><a href="#/a/${letter}/${x.id}">${I.arrow} ${esc(x.title)}</a></div>
+        <div class="page-head"><h1>الحلقة ${num}${total ? ' من ' + total : ''}</h1><p>${esc(x.title)} · ${esc(fmtLabel(x.fmt))} · ${esc(x.year || '')}</p></div>
+        <div class="src-card">${I.info}<div><b>الحلقة دي مش متاحة للمشاهدة جوه التطبيق.</b> عندنا بيانات العنوان من ${LIBSRC}، ومفيش مصدر بث مرخّص بيسمح بالتضمين للحلقة دي. عنوان الحلقة وتاريخها: <b>غير متاح</b>.</div></div>
         <div class="chips" style="margin-top:14px">
           ${prev ? `<a class="btn btn-ghost btn-sm" href="${prev}">${I.arrow}<span>الحلقة السابقة</span></a>` : ''}
           ${next ? `<a class="btn btn-ghost btn-sm" href="${next}"><span>الحلقة التالية</span>${I.next}</a>` : ''}
-          <a class="chip" href="#/a/${x.id}">كل الحلقات</a>
+          <a class="chip" href="#/a/${letter}/${x.id}">كل الحلقات</a>
           ${w ? `<a class="chip chip-go" href="#/t/${esc(w.id)}">${I.play} الكتالوج المتاح</a>` : ''}
         </div>
-        <div class="src-card" style="margin-top:16px">${I.shield}<div>${PLATFORMS.map(function (p) { return `<a href="${p.url(x.en || x.romaji)}" target="_blank" rel="noopener">${esc(p.name)}</a>`; }).join(' · ')} — روابط بحث، مش تأكيد توفر.</div></div>
         ${footer()}
       </div>`);
-      libEps(function (data) {
-        const rec = data[String(x.id)];
-        const box = document.getElementById('epDetail');
-        if (!rec || !rec.se || !rec.se.length || !box) return;
-        const hit = rec.se.filter(function (e, i) { return (epNoFromTitle(e.t) || (i + 1)) === num; })[0];
-        if (!hit) return;
-        box.innerHTML = `<div class="src-card" style="margin-bottom:12px">${I.shield}<div><b>${esc(hit.t)}</b><br>
-          ${hit.s ? 'متاحة رسميًا على: <b>' + esc(hit.s) + '</b>' : ''}
-          ${hit.u ? ' — <a href="' + esc(hit.u) + '" target="_blank" rel="noopener">افتح صفحة الحلقة على المنصة</a>' : ''}<br>
-          <span class="langsw-note">دي بيانات وصفية من AniList وليست تشغيل داخل التطبيق.</span></div></div>
-          ${hit.th ? `<div class="tp-poster" style="max-width:260px;margin-bottom:12px"><img src="${esc(hit.th)}" alt=""></div>` : ''}`;
-      });
-    });
+    };
+    if (letter) libShard(letter, function (rows) { draw(rows.filter(function (x) { return String(x.id) === String(id); })[0]); });
+    else location.hash = '#/lib';
   }
 
   /* ---------- router ---------- */
@@ -1346,8 +1308,12 @@
     if (seg[0] === 't' && seg[1]) return titleView(seg[1]);
     if (seg[0] === 'lib') return libView(params);
     if (seg[0] === 'a' && seg[1]) {
-      if (seg[2] === 'ep' && seg[3]) return libEpisodeView(seg[1], seg[3]);
-      return libTitleView(seg[1]);
+      if (seg.length >= 3 && seg[2] !== 'ep') {
+        if (seg[3] === 'ep' && seg[4]) return libEpisodeView(seg[2], seg[1], seg[4]);
+        return libTitleView(seg[2], seg[1]);
+      }
+      if (seg[2] === 'ep' && seg[3]) return libEpisodeView(seg[1], null, seg[3]);
+      return libTitleView(seg[1], null);
     }
     if (seg[0] === 'w' && seg[1]) return watchView(seg[1], seg[2]);
     return home();
