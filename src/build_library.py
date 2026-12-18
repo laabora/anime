@@ -12,6 +12,7 @@ import os
 import sys
 import urllib.request
 
+BUILD_REV = "2026-12-18a"
 URL = ("https://github.com/manami-project/anime-offline-database/releases/latest/download/"
        "anime-offline-database-minified.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
