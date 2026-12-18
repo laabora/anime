@@ -9,11 +9,15 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-UA = "anime-plus-library/1.0 (https://laabora.github.io/anime/; laabora)"
+CONTACT = os.environ.get("CONTACT_EMAIL", "s8ioxh@mail.instinct.com").strip()
+UA = "anime-plus-library/1.0 (https://laabora.github.io/anime/; %s)" % CONTACT
+LICENCE = "CC BY-SA 4.0"
+MAXLAG = "5"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 LIB = os.path.join(ROOT, "library")
@@ -22,19 +26,60 @@ AR_HINT = ("أنمي", "انمي", "مانغا", "مانجا")
 EN_HINT = ("anime", "manga", "animated")
 
 
-def api(lang, params, tries=2):
+def api(lang, params, tries=4):
+    """نداء MediaWiki مع maxlag وbackoff (429 / 503 / maxlag)."""
     params = dict(params)
-    params.update({"format": "json", "formatversion": "2"})
+    params.update({"format": "json", "formatversion": "2", "maxlag": MAXLAG})
     host = lang if "." in lang else lang + ".wikipedia.org"
     url = "https://%s/w/api.php?%s" % (host, urllib.parse.urlencode(params))
+    delay = 2.0
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=25) as r:
-                return json.loads(r.read().decode("utf-8"))
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "identity"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            if isinstance(data, dict) and (data.get("error") or {}).get("code") == "maxlag":
+                time.sleep(delay)
+                delay *= 2
+                continue
+            return data
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 503):
+                ra = e.headers.get("Retry-After")
+                try:
+                    wait = float(ra) if ra else delay
+                except Exception:
+                    wait = delay
+                time.sleep(min(wait, 60))
+                delay = min(delay * 2, 60)
+                continue
+            if e.code == 404:
+                return None
+            time.sleep(delay)
+            delay *= 2
         except Exception:
-            time.sleep(1.5 * (i + 1))
+            time.sleep(delay)
+            delay *= 2
     return None
+
+
+def norm_words(t):
+    t = re.sub(r"\([^)]*\)", " ", str(t or "").lower())
+    t = re.sub(r"[^\w\s]+", " ", t, flags=re.UNICODE)
+    return [w for w in t.split() if w]
+
+
+def title_matches(query, article):
+    q = norm_words(query)
+    a = norm_words(article)
+    if not q or not a:
+        return False
+    qs = " ".join(q)
+    as_ = " ".join(a)
+    if qs in as_ or as_ in qs:
+        return True
+    common = set(q) & set(a)
+    return len(common) / float(len(set(q))) >= 0.8
 
 
 def clean(txt, limit=700):
@@ -66,7 +111,10 @@ def api_pages(lang, title, hints, limit=2, exact=True):
         if not extract or len(extract) < 60:
             continue
         low = (p.get("title") or "").lower()
-        if low.startswith("list of") or "(disambiguation)" in low or low.startswith("قائمة"):
+        bad = ("list of", "(disambiguation)", "قائمة", "compilation", "film series", "season ", "episode list")
+        if any(b in low for b in bad):
+            continue
+        if not title_matches(title, p.get("title") or ""):
             continue
         if not any(h.lower() in blob for h in hints):
             continue
@@ -156,11 +204,11 @@ def main():
     out = {}
     done = 0
     t0 = time.time()
-    with ThreadPoolExecutor(max_workers=10) as ex:
+    with ThreadPoolExecutor(max_workers=2) as ex:
         for _id, title, got in ex.map(lookup, rows):
             done += 1
             if got:
-                out[_id] = [got["t"], got["l"], got["u"]]
+                out[_id] = [got["t"], got["l"], got["u"], got["ti"], LICENCE]
             if done % 100 == 0:
                 print("%d/%d  hits=%d  %.0fs" % (done, len(rows), len(out), time.time() - t0), flush=True)
 
