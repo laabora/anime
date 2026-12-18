@@ -1,9 +1,13 @@
 name: build-site
 
-# Manual dispatch only. Data source: anime-offline-database (ODbL 1.0 + DbCL 1.0),
-# redistributed with attribution; see DATA.md. No AniList in the storage path.
+# Runs on demand, and whenever the site sources change (src/**).
+# Data source: anime-offline-database (ODbL 1.0 + DbCL 1.0), redistributed with
+# attribution; see DATA.md. No AniList in the storage path.
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "src/**"
 
 permissions:
   contents: write
@@ -19,6 +23,7 @@ jobs:
       - name: Build library shards from ODbL dataset
         run: |
           python3 src/build_library.py
+          rm -f library/index.json
           ls -l library | head -40
       - name: Build index.html from committed sources
         run: |
@@ -28,7 +33,7 @@ jobs:
         run: |
           git config user.name "anime-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add index.html src library
+          git add -A index.html src library
           if git diff --cached --quiet; then
             echo "no changes"
           else
