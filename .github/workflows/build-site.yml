@@ -1,0 +1,34 @@
+name: build-site
+
+# Manual only. No schedule: the library data source is being replaced.
+# AniList bulk collection is disabled (their terms prohibit mass collection and
+# using the API as data storage). See README-data.md for the current source.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build index.html from committed sources
+        run: |
+          python3 src/build.py
+          ls -l index.html
+      - name: Commit built page
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html src library
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "chore: rebuild index.html from sources"
+            git push
+          fi
