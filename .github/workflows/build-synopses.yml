@@ -1,0 +1,58 @@
+name: build-synopses
+
+# Manual only. Fills library/syn.json from Wikipedia (Arabic first, English fallback)
+# through the MediaWiki/Wikidata API. Text is quoted verbatim under CC BY-SA 4.0.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "عدد العناوين في كل دفعة"
+        default: "2500"
+
+permissions:
+  contents: write
+
+jobs:
+  synopses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fetch dataset for popularity ranking
+        run: |
+          curl -sL -o /tmp/odbl-db.json "https://github.com/manami-project/anime-offline-database/releases/latest/download/anime-offline-database-minified.json"
+          ls -l /tmp/odbl-db.json
+      - name: Harvest synopses in chunks
+        env:
+          ODB_JSON: /tmp/odbl-db.json
+          LIMIT: ${{ github.event.inputs.limit }}
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          mkdir -p library
+          [ -f library/syn.json ] && cp library/syn.json library/syn_partial.json
+          for i in 1 2 3 4 5 6 7 8; do
+            python3 src/build_synopses.py "$LIMIT" || true
+            if [ -f library/syn_partial.json ]; then
+              cp library/syn_partial.json library/syn.json
+              git add library/syn.json
+              git diff --cached --quiet || git commit -m "chore: wikipedia synopses batch $i"
+              git push || true
+            fi
+            echo "batch $i done"
+          done
+      - name: Report coverage
+        run: |
+          python3 - <<'PY'
+          import json, os
+          p = "library/syn.json"
+          if os.path.exists(p):
+              d = json.load(open(p, encoding="utf-8"))
+              ar = sum(1 for v in d.values() if v[1] == "ar")
+              print("synopses:", len(d), "ar:", ar, "en:", len(d) - ar)
+          else:
+              print("no syn.json")
+          PY
