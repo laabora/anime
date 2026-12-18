@@ -391,7 +391,7 @@ input{font:inherit}
 
 window.LIBRARY_INDEX=[];
 window.LIBRARY_DETAILS={};
-window.AR_SYN={};</script>
+window.AR_SYN={"16498":"قبل مئات السنين كادت البشرية تنقرض على إيد العمالقة، مخلوقات ضخمة بلا وعي بتاكل البشر لمجرد المتعة. ناس قليلة نجت ورا أسوار عالية، وعاشت مية سنة في سلام. الفتى إرين وأخته بالتبني ميكاسا بيشهدوا لحظة تدمير السور على إيد عملاق ضخم، وبيحلف إرين إنه يبيد العمالقة كلهم.","101922":"في عصر تايشو في اليابان، تانجيرو فتى طيب بيبيع الفحم عشان يعيل أهله. لما بيرجع البيت بيلاقي عيلته اتقتلت واخته نيزوكو اتحولت لشيطانة. بيبدأ رحلة عشان يرجّعها بشر تاني وينتقم لأهله.","113415":"فتى بيحارب عشان «الموتة الصح». الخوف والندم والخزي مشاعر سلبية بتتجمع وتصنع لعنات، والفتى ده بيدخل مدرسة جوجوتسو عشان يواجهها.","1535":"لايت ياغامي طالب ثانوي عبقري بيلاقي دفتر غامض: أي اسم يتكتب فيه صاحبه بيموت. بيقرر يستخدمه عشان يبني عالم عادل، وبيبدأ صراع مع محقق غامض اسمه L.","21459":"لو ٨٠٪ من البشر عندهم قدرات خارقة، إزاي شكل المجتمع؟ إيزوكو ميدوريا فتى من غير قدرة بيحلم يبقى بطل، وبيلاقي فرصة عند أعظم بطل في العالم.","11061":"الهانتر شخص بيطوف العالم ويعمل مهام خطيرة، من صيد كنوز لملاحقة مجرمين ومخلوقات غريبة. غون بيبدأ رحلته عشان يبقى هانتر ويلاقي أبوه.","21087":"سايتاما هوايته الغريبة إنه بطل خارق، ومع إنه أنقذ ناس كتير إلا إنه مش معروف، وبيبَحّث عن خصم يقدر يهزمه فعلًا.","21":"غولد روجر ملك القراصنة، أقوى وأشهر من مشي على البحر، ساب كنزه في مكان واحد. لوفي بيطلع رحلة عشان يلاقيه ويبقى ملك القراصنة الجديد.","20605":"قصة رعب وخيال مظلم في طوكيو اللي بيتمشى فيها «غيلان» مخلوقات بتاكل لحوم البشر. طالب بسيط بيتحول لنص غيل بعد حادثة، وبيحاول يعيش بين العالمين.","20958":"إرين حلف إنه يبيد العمالقة كلهم، لكن في معركة على حياته اتكشف له سر عن نفسه وعن العمالقة اللي جواه.","5114":"«عشان تحصل على حاجة، لازم تفقد حاجة بقيمتها». الأخوان إدوارد وألفونس بيستخدموا الكيمياء لهدف واحد: يرجّعوا جسمهم اللي فقدوه، ويدفعوا التمن في كل خطوة.","20":"ناروتو أوزوماكي نينجا مشاغب من قرية الورق، جواه ثعلب ذو تسعة أذيال، وحلمه يبقى هوكاجي — زعيم القرية — عشان الناس تعترف بيه."};</script>
 <script>/* ================= أنيمي بلس — app ================= */
 (function () {
   'use strict';
@@ -1440,6 +1440,18 @@ window.AR_SYN={};</script>
       LIB.shards[letter] = []; cb([]);
     });
   }
+  function libSyn(cb) {
+    if (LIB.syn) return cb(LIB.syn);
+    LIB.synWait = LIB.synWait || [];
+    LIB.synWait.push(cb);
+    if (LIB.synLoading) return;
+    LIB.synLoading = true;
+    const done = function (d) {
+      LIB.syn = d || {}; LIB.synLoading = false;
+      LIB.synWait.splice(0).forEach(function (f) { try { f(LIB.syn); } catch (e) {} });
+    };
+    fetch('library/syn.json').then(function (r) { if (!r.ok) throw new Error('no syn'); return r.json(); }).then(done).catch(function () { done({}); });
+  }
   function libSec(cb) {
     if (LIB.sec) return cb(LIB.sec);
     LIB.wait.push(cb);
@@ -1583,7 +1595,7 @@ window.AR_SYN={};</script>
                 <span class="tag">${esc(stLabel(x.status))}</span>
                 ${(x.genres || []).slice(0, 5).map(function (g) { return `<span class="tag">${esc(g)}</span>`; }).join('')}
               </div>
-              <p class="tp-syn">القصة غير متاحة في هذه البيانات — الداتاسيت المفتوح اللي بنستخدمه مفيهوش ملخصات، ومش هنخترعها.</p>
+              <div id="tpSyn"><p class="tp-syn">بنجهّز القصة…</p></div>
               <div class="tp-actions">
                 ${w ? `<a class="btn btn-primary" href="#/t/${esc(w.id)}">${I.play}<span>شاهد في الكتالوج (${esc(w.ar)})</span></a>`
                     : `<span class="btn btn-ghost" style="opacity:.6;cursor:default">${I.info}<span>مفيش مصدر مشاهدة مرخّص متاح</span></span>`}
@@ -1600,6 +1612,19 @@ window.AR_SYN={};</script>
           ${footer()}
         </div></div>`;
       render(html);
+      libSyn(function (S) {
+        const box = document.getElementById('tpSyn');
+        if (!box) return;
+        const e = S[String(x.id)];
+        if (e && e[0]) {
+          const langName = e[1] === 'ar' ? 'ويكيبيديا العربية' : 'ويكيبيديا الإنجليزية';
+          const art = (e[2] || '').split('/wiki/')[1] ? decodeURIComponent((e[2] || '').split('/wiki/')[1]).replace(/_/g, ' ') : '';
+          box.innerHTML = `<p class="tp-syn">${esc(e[0])}</p>
+            <p class="langsw-note">النص مقتبس حرفيًا من <a href="${esc(e[2])}" target="_blank" rel="noopener">${langName}</a>${art ? ' — المقالة: «' + esc(art) + '»' : ''} — الترخيص <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" target="_blank" rel="noopener">CC BY-SA 4.0</a>. مش نص من تأليفنا.</p>`;
+        } else {
+          box.innerHTML = `<p class="tp-syn">القصة غير متاحة — مفيش مقال ويكيبيديا مطابق للعنوان ده، ومش هنخترع قصة.</p>`;
+        }
+      });
     };
     if (letter) libShard(letter, function (rows) { show(rows.filter(function (x) { return String(x.id) === String(id); })[0]); });
     else libSec(function () {
