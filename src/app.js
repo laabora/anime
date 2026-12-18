@@ -1344,10 +1344,7 @@
     if (seg[0] === 'notices') return noticesView();
     if (seg[0] === 'offline') return offlineView();
     if (seg[0] === 't' && seg[1]) return titleView(seg[1]);
-    if (seg[0] === 'lib') {
-      if (!window.LIBRARY_INDEX || !window.LIBRARY_INDEX.length) return home();
-      return libView(params);
-    }
+    if (seg[0] === 'lib') return libView(params);
     if (seg[0] === 'a' && seg[1]) {
       if (seg[2] === 'ep' && seg[3]) return libEpisodeView(seg[1], seg[3]);
       return libTitleView(seg[1]);
@@ -1496,9 +1493,6 @@
     const h = $('.hdr'); if (h) h.classList.toggle('is-stuck', window.scrollY > 8);
   }, { passive: true });
   function boot() {
-    if (!window.LIBRARY_INDEX || !window.LIBRARY_INDEX.length) {
-      document.querySelectorAll('[data-nav="/lib"]').forEach(function (a) { a.style.display = 'none'; });
-    }
     paintLaterBadge(); paintBell(); checkNewEpisodes(); initTypeahead(); route();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
