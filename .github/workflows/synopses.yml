@@ -1,0 +1,92 @@
+name: synopses
+
+# Manual only. Wikipedia (MediaWiki/Wikidata API) with attribution, two paths:
+#   1) reverse: anime/manga/light-novel articles from Wikipedia categories (ar + en, depth 3)
+#      matched onto our library by title
+#   2) forward: library titles ordered by rating/popularity -> intitle search
+# Text is quoted verbatim under CC BY-SA 4.0; each record stores article URL + article title + licence.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "عدد العناوين في كل دفعة (البحث بالعنوان)"
+        default: "2500"
+      batches:
+        description: "عدد الدفعات (كل دفعة = limit عنوان). 8 دفعات = 20,000 عنوان"
+        default: "1"
+      reverse:
+        description: "شغّل المسار المعكوس (تصنيفات ويكيبيديا) الأول؟ 1 = نعم، 0 = لا"
+        default: "1"
+      depth:
+        description: "عمق التصنيفات الفرعية في المسار المعكوس"
+        default: "3"
+
+permissions:
+  contents: write
+
+jobs:
+  synopses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fetch dataset for popularity ranking
+        run: |
+          curl -sL -o /tmp/odbl-db.json "https://github.com/manami-project/anime-offline-database/releases/latest/download/anime-offline-database-minified.json"
+          ls -l /tmp/odbl-db.json
+      - name: Reverse path — Arabic Wikipedia categories
+        if: ${{ github.event.inputs.reverse != '0' }}
+        env:
+          DEPTH: ${{ github.event.inputs.depth }}
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          python3 src/build_synopses_reverse.py ar "${DEPTH:-3}" 20000 || true
+          git add library/syn.json
+          git diff --cached --quiet || git commit -m "chore: wikipedia synopses (reverse, ar)"
+          git push || true
+      - name: Reverse path — English Wikipedia categories
+        if: ${{ github.event.inputs.reverse != '0' }}
+        env:
+          DEPTH: ${{ github.event.inputs.depth }}
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          python3 src/build_synopses_reverse.py en "${DEPTH:-3}" 20000 || true
+          git add library/syn.json
+          git diff --cached --quiet || git commit -m "chore: wikipedia synopses (reverse, en)"
+          git push || true
+      - name: Forward path — harvest synopses in chunks
+        env:
+          ODB_JSON: /tmp/odbl-db.json
+          LIMIT: ${{ github.event.inputs.limit }}
+          BATCHES: ${{ github.event.inputs.batches }}
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          mkdir -p library
+          for i in $(seq 1 "${BATCHES:-1}"); do
+            start=$(date +%s)
+            python3 src/build_synopses.py "$LIMIT" || true
+            end=$(date +%s)
+            echo "batch $i: $((end-start))s"
+            git add library/syn.json
+            git diff --cached --quiet || git commit -m "chore: wikipedia synopses batch $i"
+            git push || true
+            echo "batch $i done"
+          done
+      - name: Report coverage
+        run: |
+          python3 - <<'PY'
+          import json, os
+          p = "library/syn.json"
+          if os.path.exists(p):
+              d = json.load(open(p, encoding="utf-8"))
+              ar = sum(1 for v in d.values() if v[1] == "ar")
+              print("synopses:", len(d), "ar:", ar, "en:", len(d) - ar)
+          else:
+              print("no syn.json")
+          PY
