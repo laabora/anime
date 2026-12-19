@@ -354,6 +354,13 @@ html[data-theme="light"] .card{background:var(--panel)}
 html[data-theme="light"] .tp-syn-en{background:rgba(0,0,0,.03)}
 .theme-btn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);color:var(--txt-2)}
 .theme-btn:hover{color:var(--txt);border-color:var(--line-2)}
+/* الهيرو بيفضل غامق في الوضع الفاتح (صورة + نص أبيض) */
+html[data-theme="light"] .hero-bg::after{background:
+  linear-gradient(0deg,#0b0b14 2%,rgba(7,7,13,.88) 34%,rgba(7,7,13,.30) 68%,rgba(7,7,13,.55) 100%),
+  linear-gradient(270deg,rgba(7,7,13,.92) 4%,rgba(7,7,13,.40) 45%,transparent 72%)}
+html[data-theme="light"] .hero-title{color:#fff}
+html[data-theme="light"] .hero-meta,html[data-theme="light"] .hero-syn{color:rgba(255,255,255,.84)}
+html[data-theme="light"] .hero-meta .dot{background:rgba(255,255,255,.55)}
 </style>
 </head>
 <body>
