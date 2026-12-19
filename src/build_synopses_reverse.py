@@ -167,6 +167,10 @@ CATS = {
         "Category:Drama anime and manga", "Category:Horror anime and manga", "Category:Mystery anime and manga",
         "Category:Slice of life anime and manga",
     ],
+    "fr": [
+        "Catégorie:Anime", "Catégorie:Série télévisée d'animation japonaise",
+        "Catégorie:Film d'animation japonais", "Catégorie:Manga",
+    ],
 }
 
 
