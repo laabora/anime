@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Drop stale dataset cache (force fresh ODbL download)
+        run: rm -f src/.cache-db.json
       - name: Build library shards from ODbL dataset
         run: |
           python3 src/build_library.py
@@ -40,3 +42,4 @@ jobs:
             git commit -m "chore: refresh library shards from ODbL dataset"
             git push
           fi
+

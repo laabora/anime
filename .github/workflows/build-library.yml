@@ -1,13 +1,56 @@
 name: build-library
 
-# DISABLED: AniList bulk collection stopped. AniList terms prohibit mass collection and
-# using the API as a backup/data-storage service. This workflow has no schedule and no fetch
-# steps; the active workflow is build-site.yml (manual dispatch only).
+# يحدّث شرائح المكتبة من داتاسيت ODbL (manami-project/anime-offline-database).
+# بيشتغل: كل يوم 02:17 UTC + يدوي + لما الملف ده نفسه يتغير.
+# (تغييرات src/** بتتعامل معاها build-site.yml عشان مفيش تشغيل مكرر.)
 on:
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-library.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-library
+  cancel-in-progress: false
+
 jobs:
-  disabled:
+  refresh:
     runs-on: ubuntu-latest
     steps:
-      - name: no-op
-        run: echo "disabled: see build-site.yml"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Drop stale dataset cache (force fresh ODbL download)
+        run: rm -f src/.cache-db.json
+      - name: Build library shards
+        run: |
+          python3 src/build_library.py
+          rm -f library/index.json
+          python3 - <<'PY'
+          import json, os
+          sec = json.load(open('library/sec.json', encoding='utf-8'))
+          for k, v in sec.items():
+              print('sec', k, len(v) if isinstance(v, list) else v)
+          letters = sorted(f for f in os.listdir('library') if f.endswith('.json'))
+          total = sum(len(json.load(open('library/' + f, encoding='utf-8'))) for f in letters if f not in ('sec.json','core.json'))
+          print('shards', len(letters), 'rows', total)
+          PY
+      - name: Rebuild index.html
+        run: LIB_LIMIT=0 python3 src/build.py
+      - name: Commit shards and page
+        run: |
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A index.html src library
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "chore: refresh library shards from ODbL dataset"
+            git push
+          fi
