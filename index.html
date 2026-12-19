@@ -677,6 +677,25 @@ window.AR_SYN={};</script>
   };
 
 
+  /* ---------- الوضع الليلي/النهاري ---------- */
+  (function themeInit() {
+    const KEY = 'animeplus-theme';
+    const saved = (function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+    if (saved === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    const bind = function () {
+      const b = document.getElementById('themeBtn');
+      if (!b || b._bound) return;
+      b._bound = true;
+      b.addEventListener('click', function () {
+        const light = document.documentElement.getAttribute('data-theme') === 'light';
+        if (light) document.documentElement.removeAttribute('data-theme');
+        else document.documentElement.setAttribute('data-theme', 'light');
+        try { localStorage.setItem(KEY, light ? 'dark' : 'light'); } catch (e) {}
+      });
+    };
+    if (document.readyState !== 'loading') bind(); else document.addEventListener('DOMContentLoaded', bind);
+  })();
+
   /* ---------- tolerant search ---------- */
   function norm(s) {
     return String(s == null ? '' : s).toLowerCase()
@@ -685,6 +704,48 @@ window.AR_SYN={};</script>
       .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
       .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ئ/g, 'ي').replace(/ؤ/g, 'و').replace(/ة/g, 'ه')
       .replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  }
+  /* بدون «ال» التعريف: البحث بـ«التنين» يلاقي «تنين» والعكس */
+  function stripAl(w) {
+    return (w.length > 3 && w.indexOf('ال') === 0) ? w.slice(2) : w;
+  }
+  /* مسافة تحرير محدودة — للتسامح مع غلطة حرف أو حرفين */
+  function editDist(a, b) {
+    const la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 2) return 9;
+    let prev = new Array(lb + 1), cur = new Array(lb + 1);
+    for (let j = 0; j <= lb; j++) prev[j] = j;
+    for (let i = 1; i <= la; i++) {
+      cur[0] = i;
+      for (let j = 1; j <= lb; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      }
+      const t = prev; prev = cur; cur = t;
+    }
+    return prev[lb];
+  }
+  function fuzzyHit(nq, hay) {
+    const toks = nq.split(' ').filter(Boolean);
+    if (!toks.length) return 0;
+    const words = hay.split(' ');
+    let score = 0;
+    toks.forEach(function (tk) {
+      const t = stripAl(tk);
+      if (t.length < 3) return;
+      let best = 9;
+      for (let i = 0; i < words.length; i++) {
+        const w = stripAl(words[i]);
+        if (w.indexOf(t) >= 0 || t.indexOf(w) >= 0) { best = 0; break; }
+        if (Math.abs(w.length - t.length) > 2) continue;
+        const d = editDist(t, w);
+        if (d < best) best = d;
+        if (best === 0) break;
+      }
+      const allow = t.length >= 6 ? 2 : 1;
+      if (best <= allow) score += (best === 0 ? 8 : 5);
+    });
+    return score;
   }
   function hayOf(t) {
     return norm([t.ar, t.en, (t.alt || []).join(' '), (t.genres || []).join(' '), (t.tags || []).join(' '), t.year, t.syn].join(' '));
@@ -711,12 +772,22 @@ window.AR_SYN={};</script>
     const nq = norm(q);
     const genre = opts.genre || '';
     const year = opts.year || '';
-    return TITLES.filter(function (t) {
+    const base = TITLES.filter(function (t) {
       if (genre && (t.genres || []).indexOf(genre) < 0) return false;
       if (year && String(t.year) !== String(year)) return false;
-      if (!nq) return true;
-      return scoreTitle(t, nq) > 0;
-    }).sort(function (x, y) {
+      return true;
+    });
+    if (!nq) return base;
+    let list = base.filter(function (t) { return scoreTitle(t, nq) > 0; });
+    if (!list.length) {
+      /* مفيش نتيجة حرفية: جرّب تسامح الحروف (غلطة أو اتنين) */
+      list = base.map(function (t) { return { t: t, f: fuzzyHit(nq, HAY[t.id] || '') }; })
+        .filter(function (x) { return x.f > 0; })
+        .sort(function (a, b) { return b.f - a.f || (b.t.year || 0) - (a.t.year || 0); })
+        .map(function (x) { return x.t; });
+      return list;
+    }
+    return list.sort(function (x, y) {
       const d = scoreTitle(y, nq) - scoreTitle(x, nq);
       return d !== 0 ? d : (y.year || 0) - (x.year || 0);
     });
@@ -795,12 +866,31 @@ window.AR_SYN={};</script>
         <section class="section"><div class="section-head"><h2>أنمي بترجمة</h2><span class="sub">It's Anime · Toei Animation</span><a class="more" href="#/browse?lang=sub">الكل ${I.arrow}</a></div>${rowOf(subbed)}</section>
         <section class="section"><div class="section-head"><h2>أرشيف ملك عام — تحميل مباشر</h2><span class="sub">كلاسيكيات يابانية + CC</span><a class="more" href="#/browse?lang=public-domain">الكل ${I.arrow}</a></div>${rowOf(arc)}</section>
         <section class="section"><div class="section-head"><h2>الأحدث</h2></div>${rowOf(newest.slice(0, 14))}</section>
+        <div id="libHome"></div>
         ${footer()}
       </div>`;
     render(html);
     paintHero(0);
+    homeLibRows();
     clearInterval(heroTimer);
     heroTimer = setInterval(() => { const r = currentPath(); if (r === '/' || r === '') paintHero(heroIdx + 1); }, 7000);
+  }
+
+  /* ---------- صفوف المكتبة في الرئيسية (تتحمّل بعد أول رسم) ---------- */
+  function homeLibRows() {
+    libSec(function (S2) {
+      const box = document.getElementById('libHome');
+      if (!box) return;
+      const row = function (title, list, more) {
+        if (!list || !list.length) return '';
+        return `<section class="section"><div class="section-head"><h2>${title}</h2>${more ? `<a class="more" href="${more}">الكل ${I.arrow}</a>` : ''}</div><div class="row">${list.map(function (r) { return libCard(rowObj(r)); }).join('')}</div></section>`;
+      };
+      box.innerHTML = row('الأعلى تقييمًا في المكتبة', S2.top_rated, '#/lib')
+        + row('مستمرة الآن', S2.ongoing, '#/lib')
+        + row('الأكثر حلقات', S2.longest, '#/lib')
+        + row('مكتملة وتقييمها عالي', S2.finished, '#/lib')
+        + row('أفضل ١٠٠', (S2.top100 || []).slice(0, 20), '#/lib?s=top100');
+    });
   }
 
   /* ---------- browse ---------- */
@@ -1619,8 +1709,20 @@ window.AR_SYN={};</script>
         if (e && e[0]) {
           const langName = e[1] === 'ar' ? 'ويكيبيديا العربية' : 'ويكيبيديا الإنجليزية';
           const art = (e[2] || '').split('/wiki/')[1] ? decodeURIComponent((e[2] || '').split('/wiki/')[1]).replace(/_/g, ' ') : '';
+          const alt = (e.length >= 8 && e[5]) ? { text: e[5], url: e[6], title: e[7] } : null;
+          const altArt = alt && (alt.url || '').split('/wiki/')[1] ? decodeURIComponent((alt.url || '').split('/wiki/')[1]).replace(/_/g, ' ') : '';
           box.innerHTML = `<p class="tp-syn">${esc(e[0])}</p>
-            <p class="langsw-note">النص مقتبس حرفيًا من <a href="${esc(e[2])}" target="_blank" rel="noopener">${langName}</a>${art ? ' — المقالة: «' + esc(art) + '»' : ''} — الترخيص <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" target="_blank" rel="noopener">CC BY-SA 4.0</a>. مش نص من تأليفنا.</p>`;
+            <p class="langsw-note">النص مقتبس حرفيًا من <a href="${esc(e[2])}" target="_blank" rel="noopener">${langName}</a>${art ? ' — المقالة: «' + esc(art) + '»' : ''} — الترخيص <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" target="_blank" rel="noopener">CC BY-SA 4.0</a>. مش نص من تأليفنا.</p>`
+            + (alt ? `<button class="syn-alt" id="synAlt" type="button">الملخص الإنجليزي ${I.arrow}</button>
+            <div id="synAltBox" hidden><p class="tp-syn tp-syn-en">${esc(alt.text)}</p>
+            <p class="langsw-note">النص الإنجليزي من <a href="${esc(alt.url)}" target="_blank" rel="noopener">ويكيبيديا الإنجليزية</a>${altArt ? ' — المقالة: «' + esc(altArt) + '»' : ''} — CC BY-SA 4.0.</p></div>` : '');
+          const altBtn = document.getElementById('synAlt');
+          if (altBtn) altBtn.addEventListener('click', function () {
+            const b = document.getElementById('synAltBox');
+            if (!b) return;
+            b.hidden = !b.hidden;
+            altBtn.textContent = b.hidden ? 'الملخص الإنجليزي' : 'اقفل الإنجليزي';
+          });
         } else {
           box.innerHTML = `<p class="tp-syn">القصة غير متاحة — مفيش مقال ويكيبيديا مطابق للعنوان ده، ومش هنخترع قصة.</p>`;
         }
