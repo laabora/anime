@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07070d">
+<meta name="description" content="أنيمي بلس — دليل عربي لمشاهدة الأنمي من مصادر رسمية بالتضمين، مع أرشيف ملك عام للتحميل.">
+<title>أنيمي بلس — أنمي من مصادر رسمية</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff2e63'/%3E%3Cstop offset='1' stop-color='%237c5cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Cpath d='M25 19.5v25c0 1.6 1.75 2.6 3.1 1.75l19-12.5a2.1 2.1 0 0 0 0-3.5l-19-12.5A2.1 2.1 0 0 0 25 19.5z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preload" as="style" href="src/fonts.css"><link rel="stylesheet" href="src/fonts.css"><link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<header class="hdr">
+  <div class="wrap hdr-in">
+    <a class="brand" href="#/" aria-label="أنيمي بلس">
+      <span class="brand-mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5.14v13.72c0 .8.87 1.3 1.56.9l10.6-6.86a1.05 1.05 0 0 0 0-1.8L9.56 4.24A1.05 1.05 0 0 0 8 5.14z"/></svg></span>
+      <span class="brand-txt">أنيمي<span> بلس</span></span>
+    </a>
+    <nav class="hdr-nav">
+      <a href="#/" data-nav="/">الرئيسية</a>
+      <a href="#/browse" data-nav="/browse">استكشف</a>
+      <a href="#/browse?lang=ar-dub" data-nav="/browse?lang=ar-dub">مدبلج عربي</a>
+      <a href="#/browse?lang=public-domain" data-nav="/browse?lang=public-domain">أرشيف للتحميل</a>
+      <a href="#/lib" data-nav="/lib">المكتبة</a>
+      <a href="#/new" data-nav="/new">جديد الأسبوع</a>
+    </nav>
+    <div class="hdr-tools">
+      <form class="search-mini" id="topSearch" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:17px;height:17px;color:var(--txt-3)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+        <input type="search" placeholder="دوّر على أنمي…" aria-label="بحث" autocomplete="off">
+      </form>
+      <a class="icon-btn" href="#/search" aria-label="بحث" style="position:relative">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+      </a>
+      <a class="icon-btn" href="#/list" aria-label="قائمتي" style="position:relative">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.2L5 21V4.5a1 1 0 0 1 1-1z"/></svg>
+        <span class="badge-count" id="laterBadge" hidden>0</span>
+      </a>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="تبديل الوضع الليلي/النهاري" title="الوضع الليلي/النهاري">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="width:18px;height:18px"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></svg>
+      </button>
+      <a class="icon-btn" href="#/notices" aria-label="التنبيهات" style="position:relative">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+        <span class="badge-count" id="bellBadge" hidden>0</span>
+      </a>
+    </div>
+  </div>
+</header>
+<main id="app"></main>
+<nav class="bnav">
+  <a href="#/" data-nav="/">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10.5 9-7 9 7V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>الرئيسية</span>
+  </a>
+  <a href="#/lib" data-nav="/lib">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 5.5v15"/></svg><span>المكتبة</span>
+  </a>
+  <a href="#/browse" data-nav="/browse">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg><span>استكشف</span>
+  </a>
+  <a href="#/search" data-nav="/search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg><span>بحث</span>
+  </a>
+  <a href="#/list" data-nav="/list">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.2L5 21V4.5a1 1 0 0 1 1-1z"/></svg><span>قائمتي</span>
+  </a>
+  <a href="#/offline" data-nav="/offline">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.2-4.2M12 15l-4.2-4.2"/><path d="M4.5 17.5V19a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1.5"/></svg><span>المحمّلة</span>
+  </a>
+</nav>
+<script src="src/data.js" defer></script>
+<script src="src/boot.js" defer></script>
+<script src="src/app.js" defer></script>
+<script>
+(function(){
+  var f=document.getElementById('topSearch');
+  if(f){f.addEventListener('submit',function(e){e.preventDefault();var i=f.querySelector('input');location.hash='#/search?q='+encodeURIComponent(i.value.trim());});}
+})();
+</script>
+</body>
+</html>
