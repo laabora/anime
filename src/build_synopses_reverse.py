@@ -24,9 +24,13 @@ LIB = os.path.join(ROOT, "library")
 
 def api(host, params, tries=4):
     params = dict(params)
-    params.update({"format": "json", "formatversion": "2", "maxlag": MAXLAG})
+    params.update({"format": "json", "formatversion": "2"})
     if "." not in host:
         host = host + ".wikipedia.org"
+    # maxlag على ويكيبيديا بس: ويكيداتا بترجّع maxlag بتاع queryservice (لاج ٣٠+ ثانية)
+    # وده مش لاج الـAPI، وكان بيخلي كل نداء يستنى ٣٠ ثانية.
+    if host.endswith("wikipedia.org"):
+        params["maxlag"] = MAXLAG
     url = "https://%s/w/api.php?%s" % (host, urllib.parse.urlencode(params))
     delay = 2.0
     for _ in range(tries):
@@ -169,6 +173,7 @@ CATS = {
 HINT_OK = ("anime", "manga", "manhwa", "manhua", "donghua", "animated", "animation",
            "light novel", "web novel", "ova", "ona", "أنمي", "انمي", "مانغا", "مانجا",
            "رسوم متحركة", "رواية خفيفة", "أوفا", "كرتون", "أنيمي")
+WORK_WORDS = ("anime", "manga", "light novel", "novel", "film", "ova", "ona", "series", "animated", "animation")
 BAD_TITLE = ("list of", "(disambiguation)", "قائمة", "(song", "(single", "(album",
              "(soundtrack", "episode list", "film series")
 
