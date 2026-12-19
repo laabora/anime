@@ -25,6 +25,9 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const isArchive = t => t.lang === 'public-domain';
   const thumbOf = t => t.poster || '';
+  /* صور الكروت بقت نسخة أخف (320x180) بدل 480x360 — نفس الشكل بـ16:9 وأقل من نص الحجم */
+  const down = u => String(u || '').replace(/\/(hq|sd|maxres)default\.jpg/, '/mqdefault.jpg').replace('/hq720.jpg', '/mqdefault.jpg');
+  const cardThumb = t => down(t.poster || '');
   const langLabel = t => t.lang === 'ar-dub' ? 'مدبلج بالعربي' : t.lang === 'public-domain' ? 'أرشيف' : 'مترجم';
   const langClass = t => t.lang === 'ar-dub' ? 'pill ar' : t.lang === 'public-domain' ? 'pill sub' : 'pill sub';
   function fmtDur(s) {
@@ -405,7 +408,7 @@
     const n = t.eps.length;
     return `<a class="card" href="#/t/${esc(t.id)}" aria-label="${esc(t.ar)}">
       <div class="card-thumb">
-        <img src="${esc(thumbOf(t))}" alt="${esc(t.ar)}" loading="lazy" onerror="this.onerror=null;this.src=this.src.replace('hq720','hqdefault')">
+        <img src="${esc(cardThumb(t))}" alt="${esc(t.ar)}" width="320" height="180" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=this.src.replace('mqdefault','hqdefault')">
         <span class="${langClass(t)}">${langLabel(t)}</span>
         ${isArchive(t) ? '<span class="pill dl">تحميل</span>' : ''}
         <span class="card-play"><span>${I.play}</span></span>
@@ -1196,7 +1199,7 @@
     const l = letterOf(x.title);
     return `<a class="card" href="#/a/${l}/${x.id}">
       <div class="card-thumb">
-        <img src="${esc(x.cover || x.thumb)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${esc(x.thumb)}'">
+        <img src="${esc(down(x.cover || x.thumb))}" alt="" width="320" height="180" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${esc(x.thumb)}'">
         <span class="pill sub">${esc(fmtLabel(x.fmt))}</span>
         ${x.score ? `<span class="pill gold" style="inset-inline-start:8px;inset-inline-end:auto">${libScore(x)}</span>` : ''}
         ${w ? '<span class="pill dl">متاح للمشاهدة</span>' : ''}
@@ -1545,7 +1548,7 @@
       }
       box.innerHTML = hits.map(function (t) {
         return '<a class="sugg-item" href="#/t/' + esc(t.id) + '">' +
-          '<img src="' + esc(thumbOf(t)) + '" alt="" loading="lazy">' +
+          '<img src="' + esc(cardThumb(t)) + '" alt="" width="320" height="180" loading="lazy" decoding="async">' +
           '<span><b>' + esc(t.ar) + '</b><i>' + esc(t.year || '') + ' · ' + esc((t.genres || [])[0] || '') + '</i></span></a>';
       }).join('');
       box.hidden = false;
