@@ -1,25 +1,29 @@
 name: synopses
 
-# Manual only. Wikipedia (MediaWiki/Wikidata API) with attribution, two paths:
-#   1) reverse: anime/manga/light-novel articles from Wikipedia categories (ar + en, depth 3)
-#      matched onto our library by title
-#   2) forward: library titles ordered by rating/popularity -> intitle search
+# Manual only. Wikipedia (MediaWiki/Wikidata API) with attribution.
+# Paths:
+#   1) reverse: anime/manga articles from Wikipedia categories (per language) matched onto our library
+#   2) arabic-first: for each English record, follow langlinks to the Arabic article of the SAME page
+#   3) forward: library titles ordered by rating/popularity -> intitle search (exhausted, keep at 0)
 # Text is quoted verbatim under CC BY-SA 4.0; each record stores article URL + article title + licence.
 on:
   workflow_dispatch:
     inputs:
+      langs:
+        description: "لغات المسار المعكوس (مسافة بينهم)"
+        default: "ar en fr"
+      depth:
+        description: "عمق التصنيفات الفرعية"
+        default: "3"
+      arfirst:
+        description: "شغّل مسار عربي أولًا (langlinks)؟ 1 = نعم"
+        default: "1"
       limit:
-        description: "عدد العناوين في كل دفعة (البحث بالعنوان)"
+        description: "عدد العناوين في دفعة البحث بالعنوان"
         default: "2500"
       batches:
-        description: "عدد الدفعات (كل دفعة = limit عنوان). 8 دفعات = 20,000 عنوان"
-        default: "1"
-      reverse:
-        description: "شغّل المسار المعكوس (تصنيفات ويكيبيديا) الأول؟ 1 = نعم، 0 = لا"
-        default: "1"
-      depth:
-        description: "عمق التصنيفات الفرعية في المسار المعكوس"
-        default: "3"
+        description: "عدد دفعات البحث بالعنوان (0 = من غير بحث بالعنوان)"
+        default: "0"
 
 permissions:
   contents: write
@@ -37,27 +41,33 @@ jobs:
         run: |
           curl -sL -o /tmp/odbl-db.json "https://github.com/manami-project/anime-offline-database/releases/latest/download/anime-offline-database-minified.json"
           ls -l /tmp/odbl-db.json
-      - name: Reverse path — Arabic Wikipedia categories
-        if: ${{ github.event.inputs.reverse != '0' }}
+      - name: Reverse path — Wikipedia categories
         env:
+          LANGS: ${{ github.event.inputs.langs }}
           DEPTH: ${{ github.event.inputs.depth }}
         run: |
           git config user.name "anime-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          python3 src/build_synopses_reverse.py ar "${DEPTH:-3}" 20000 || true
-          git add library/syn.json
-          git diff --cached --quiet || git commit -m "chore: wikipedia synopses (reverse, ar)"
-          git push || true
-      - name: Reverse path — English Wikipedia categories
-        if: ${{ github.event.inputs.reverse != '0' }}
-        env:
-          DEPTH: ${{ github.event.inputs.depth }}
+          for L in ${LANGS:-ar en}; do
+            start=$(date +%s)
+            python3 src/build_synopses_reverse.py "$L" "${DEPTH:-3}" 20000 || true
+            end=$(date +%s)
+            echo "reverse $L: $((end-start))s"
+            git add library/syn.json
+            git diff --cached --quiet || git commit -m "chore: wikipedia synopses (reverse, $L)"
+            git push || true
+          done
+      - name: Arabic-first pass — langlinks
+        if: ${{ github.event.inputs.arfirst != '0' }}
         run: |
           git config user.name "anime-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          python3 src/build_synopses_reverse.py en "${DEPTH:-3}" 20000 || true
+          start=$(date +%s)
+          python3 src/build_synopses_ar.py || true
+          end=$(date +%s)
+          echo "arabic-first: $((end-start))s"
           git add library/syn.json
-          git diff --cached --quiet || git commit -m "chore: wikipedia synopses (reverse, en)"
+          git diff --cached --quiet || git commit -m "chore: arabic versions via langlinks"
           git push || true
       - name: Forward path — harvest synopses in chunks
         env:
@@ -67,8 +77,7 @@ jobs:
         run: |
           git config user.name "anime-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          mkdir -p library
-          for i in $(seq 1 "${BATCHES:-1}"); do
+          for i in $(seq 1 "${BATCHES:-0}"); do
             start=$(date +%s)
             python3 src/build_synopses.py "$LIMIT" || true
             end=$(date +%s)
@@ -76,7 +85,6 @@ jobs:
             git add library/syn.json
             git diff --cached --quiet || git commit -m "chore: wikipedia synopses batch $i"
             git push || true
-            echo "batch $i done"
           done
       - name: Report coverage
         run: |
