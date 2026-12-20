@@ -55,6 +55,18 @@ jobs:
           echo "build-tools: $BT"; echo "android.jar: $AJ"
           echo "requested version: $VERSION_NAME ($VERSION_CODE)"
           cd android
+          # نحقن الـversion في نسخة الشغل من الـmanifest (مش بيتعمل commit) عشان ما نعتمدش على سلوك aapt2
+          python3 - "$VERSION_CODE" "$VERSION_NAME" <<'PYEOF'
+          import re, sys
+          code, name = sys.argv[1], sys.argv[2]
+          s = open('AndroidManifest.xml', encoding='utf-8').read()
+          s = re.sub(r'\s+android:versionCode="[^"]*"', '', s)
+          s = re.sub(r'\s+android:versionName="[^"]*"', '', s)
+          s = s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"',
+                        '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    android:versionCode="%s"\n    android:versionName="%s"' % (code, name), 1)
+          open('AndroidManifest.xml', 'w', encoding='utf-8').write(s)
+          print(s.split('<uses-sdk')[0])
+          PYEOF
           "$BT/aapt2" compile --dir res -o res.zip
           "$BT/aapt2" link -o base.apk -I "$AJ" --manifest AndroidManifest.xml -R res.zip --java gen \
             --min-sdk-version 23 --target-sdk-version 34 \
@@ -95,6 +107,17 @@ jobs:
           MIN=$(printf '%s' "$BADGING" | sed -n "s/^sdkVersion:'\([0-9]*\)'.*/\1/p" | head -1)
           TGT=$(printf '%s' "$BADGING" | sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" | head -1)
           echo "package=$PKG versionName=$NAME versionCode=$CODE minSdk=$MIN targetSdk=$TGT"
+          {
+            echo "### APK gate"
+            echo ""
+            echo "| field | value | expected |"
+            echo "| --- | --- | --- |"
+            echo "| package | $PKG | com.laabora.animeplus |"
+            echo "| versionName | $NAME | $VERSION_NAME |"
+            echo "| versionCode | $CODE | $VERSION_CODE |"
+            echo "| minSdk | $MIN | 23 |"
+            echo "| targetSdk | $TGT | 34 |"
+          } >> "$GITHUB_STEP_SUMMARY"
           test "$PKG" = "com.laabora.animeplus" || { echo "FAIL: wrong package"; exit 1; }
           test "$NAME" = "$VERSION_NAME" || { echo "FAIL: versionName $NAME != $VERSION_NAME"; exit 1; }
           test "$CODE" = "$VERSION_CODE" || { echo "FAIL: versionCode $CODE != $VERSION_CODE"; exit 1; }
@@ -102,6 +125,7 @@ jobs:
           test "$TGT" = "34" || { echo "FAIL: targetSdk $TGT"; exit 1; }
           CERT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr 'A-Z' 'a-z')
           echo "cert sha256=$CERT"
+          echo "| cert sha256 | $CERT | $EXPECTED_CERT_SHA256 |" >> "$GITHUB_STEP_SUMMARY"
           test "$CERT" = "$EXPECTED_CERT_SHA256" || { echo "FAIL: signing key is not the Anime Plus key"; exit 1; }
           echo "gate ok"
 
