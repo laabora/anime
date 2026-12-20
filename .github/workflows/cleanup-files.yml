@@ -1,0 +1,30 @@
+name: cleanup-files
+
+# لمرة واحدة: يمسح نسخ الـworkflow المكررة اللي عملتها واجهة GitHub، وملف المصادر المؤقت، وبعدين يمسح نفسه.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/cleanup-files.yml
+
+permissions:
+  contents: write
+
+jobs:
+  rm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove leftovers
+        run: |
+          set -euo pipefail
+          git config user.name "anime-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git rm -q --ignore-unmatch ".github/workflows/bootstrap-android (2).yml" ".github/workflows/bootstrap-android (3).yml" android-src.zip
+          git rm -q .github/workflows/cleanup-files.yml
+          if git diff --cached --quiet; then
+            echo "nothing to remove"
+          else
+            git commit -m "chore: remove duplicate workflow files and bootstrap zip"
+            git push
+          fi
