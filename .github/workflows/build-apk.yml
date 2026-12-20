@@ -96,6 +96,9 @@ jobs:
           unzip -v "$APK" | grep resources.arsc
 
       - name: Gate — manifest, package and signing key must match
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           BT=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
@@ -123,10 +126,14 @@ jobs:
           test "$CODE" = "$VERSION_CODE" || { echo "FAIL: versionCode $CODE != $VERSION_CODE"; exit 1; }
           test "$MIN" = "23" || { echo "FAIL: minSdk $MIN"; exit 1; }
           test "$TGT" = "34" || { echo "FAIL: targetSdk $TGT"; exit 1; }
-          CERT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr 'A-Z' 'a-z')
-          echo "cert sha256=$CERT"
-          echo "| cert sha256 | $CERT | $EXPECTED_CERT_SHA256 |" >> "$GITHUB_STEP_SUMMARY"
-          test "$CERT" = "$EXPECTED_CERT_SHA256" || { echo "FAIL: signing key is not the Anime Plus key"; exit 1; }
+          CERT=$(keytool -printcert -jarfile "$APK" 2>/dev/null | tr -d '\r' | sed -n 's/.*SHA256: *//p' | head -1 | tr -d ': \t' | tr 'A-Z' 'a-z')
+          KS_CERT=$(keytool -list -v -keystore "$RUNNER_TEMP/app.jks" -alias "$KEY_ALIAS" -storepass "$KS_PASS" 2>/dev/null | tr -d '\r' | sed -n 's/.*SHA256: *//p' | head -1 | tr -d ': \t' | tr 'A-Z' 'a-z')
+          echo "apk cert sha256=$CERT"
+          echo "keystore cert sha256=$KS_CERT"
+          echo "| apk cert sha256 | $CERT | $EXPECTED_CERT_SHA256 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| keystore cert sha256 | $KS_CERT | $EXPECTED_CERT_SHA256 |" >> "$GITHUB_STEP_SUMMARY"
+          test "$CERT" = "$EXPECTED_CERT_SHA256" || { echo "FAIL: APK signing key is not the Anime Plus key"; exit 1; }
+          test "$KS_CERT" = "$EXPECTED_CERT_SHA256" || { echo "FAIL: keystore in secrets is not the Anime Plus key"; exit 1; }
           echo "gate ok"
 
       - name: Commit APK
