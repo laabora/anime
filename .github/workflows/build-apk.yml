@@ -2,7 +2,7 @@ name: build-apk
 
 # يبني ويوقّع APK لتطبيق «أنمي بلس» من المصادر في android/.
 # المفتاح والباسورد من GitHub Actions secrets — مفيش أي سر مكتوب في الريبو.
-# يشغّل يدوي، أو لما يتعمل tag زي v1.1.
+# الـjob بيفشل قبل أي commit لو الـversion في الـAPK مش مطابق للـinputs، أو لو البصمة مش بصمة مفتاح أنمي بلس.
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +22,9 @@ permissions:
 concurrency:
   group: build-apk
   cancel-in-progress: false
+
+env:
+  EXPECTED_CERT_SHA256: "22c3329ad3104f9bd723e2a0e503fda731d7b9c7df4f3e5131424a7d407b9bda"
 
 jobs:
   apk:
@@ -50,6 +53,7 @@ jobs:
           AJ=$(ls -d "$SDK"/platforms/android-34*/android.jar 2>/dev/null | head -1 || true)
           if [ -z "${AJ:-}" ]; then AJ=$(ls -d "$SDK"/platforms/*/android.jar | sort -V | tail -1); fi
           echo "build-tools: $BT"; echo "android.jar: $AJ"
+          echo "requested version: $VERSION_NAME ($VERSION_CODE)"
           cd android
           "$BT/aapt2" compile --dir res -o res.zip
           "$BT/aapt2" link -o base.apk -I "$AJ" --manifest AndroidManifest.xml -R res.zip --java gen \
@@ -70,14 +74,36 @@ jobs:
         run: |
           set -euo pipefail
           BT=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
+          APK="$GITHUB_WORKSPACE/anime-plus.apk"
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/app.jks" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
             --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-            --out "$GITHUB_WORKSPACE/anime-plus.apk" "$GITHUB_WORKSPACE/unsigned.apk"
-          "$BT/zipalign" -c -p 4 "$GITHUB_WORKSPACE/anime-plus.apk"
-          "$BT/apksigner" verify --verbose --print-certs "$GITHUB_WORKSPACE/anime-plus.apk"
-          unzip -v "$GITHUB_WORKSPACE/anime-plus.apk" | grep resources.arsc
-          "$BT/aapt2" dump badging "$GITHUB_WORKSPACE/anime-plus.apk" | head -6
+            --out "$APK" "$GITHUB_WORKSPACE/unsigned.apk"
+          "$BT/zipalign" -c -p 4 "$APK"
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          unzip -v "$APK" | grep resources.arsc
+
+      - name: Gate — manifest, package and signing key must match
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
+          APK="$GITHUB_WORKSPACE/anime-plus.apk"
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          PKG=$(printf '%s' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+          CODE=$(printf '%s' "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
+          NAME=$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          MIN=$(printf '%s' "$BADGING" | sed -n "s/^sdkVersion:'\([0-9]*\)'.*/\1/p" | head -1)
+          TGT=$(printf '%s' "$BADGING" | sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" | head -1)
+          echo "package=$PKG versionName=$NAME versionCode=$CODE minSdk=$MIN targetSdk=$TGT"
+          test "$PKG" = "com.laabora.animeplus" || { echo "FAIL: wrong package"; exit 1; }
+          test "$NAME" = "$VERSION_NAME" || { echo "FAIL: versionName $NAME != $VERSION_NAME"; exit 1; }
+          test "$CODE" = "$VERSION_CODE" || { echo "FAIL: versionCode $CODE != $VERSION_CODE"; exit 1; }
+          test "$MIN" = "23" || { echo "FAIL: minSdk $MIN"; exit 1; }
+          test "$TGT" = "34" || { echo "FAIL: targetSdk $TGT"; exit 1; }
+          CERT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr 'A-Z' 'a-z')
+          echo "cert sha256=$CERT"
+          test "$CERT" = "$EXPECTED_CERT_SHA256" || { echo "FAIL: signing key is not the Anime Plus key"; exit 1; }
+          echo "gate ok"
 
       - name: Commit APK
         run: |
